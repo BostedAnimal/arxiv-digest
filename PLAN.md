@@ -194,7 +194,7 @@ data/                local SQLite DB and logs; git-ignored, never pushed
 | M10 | Docs and defense | README, LESSONS.md and DEFENSE.md are final, and the posterior-shrinkage figure is in the report |
 | M11 | *(Preferred)* demo video | a 3-minute video, linked from the README |
 
-## 10. Decisions (confirmed 2026-11-12)
+## 10. Decisions (confirmed)
 
 | Topic | Choice | Consequence |
 |---|---|---|
@@ -216,7 +216,7 @@ data/                local SQLite DB and logs; git-ignored, never pushed
 - Your ratings become public only through what you deliberately export (see the next part).
 - Creating the GitHub repo and pushing to it happen only after you confirm.
 
-> **Update 2026-12-07:** Hugging Face now requires a paid plan for Docker Spaces (the upload was refused with
+> **Update:** Hugging Face now requires a paid plan for Docker Spaces (the upload was refused with
 > "402 Payment Required"). The public demo is therefore a **static GitHub Pages site**. The same Python code and
 > templates run in the visitor's browser with Pyodide (`arxiv_digest/web/static_demo.py`), and nothing runs on a
 > server. The Docker Space packaging below still works on a paid plan.
