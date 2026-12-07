@@ -1,0 +1,6 @@
+{% if d.rated >= d.size %}
+<div class="banner">All {{ d.size }} rated — {{ d.ups }} 👍. Thanks! Your votes go into the next digest{% if backlog %}; {{ backlog }} announcement day{{ '' if backlog == 1 else 's' }} waiting, the next one opens on your next start{% else %}; come back after the next arXiv announcement{% endif %}.</div>
+{% else %}
+<div class="progress-line"><b>{{ d.rated }}</b> / {{ d.size }} rated · {{ d.ups }} 👍
+  <div class="meter"><span style="width: {{ (100 * d.rated / d.size)|round(1) }}%"></span></div></div>
+{% endif %}

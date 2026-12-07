@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}History · arXiv digest{% endblock %}
+{% block content %}
+<h1>History</h1>
+<p class="sub">One digest per arXiv announcement day, in the order you received them.</p>
+<table>
+  <tr><th>#</th><th>Announcement</th><th>Opened</th><th>Type</th><th class="num">Rated</th><th class="num">👍</th></tr>
+  {% for r in rows %}
+  <tr>
+    <td><a href="{{ base }}/digest/{{ r.digest_no }}">#{{ r.digest_no }}</a></td>
+    <td>{{ r.announce_date|day }}</td>
+    <td class="muted">{{ r.opened_on|day }}</td>
+    <td>{{ r.kind }}</td>
+    <td class="num">{{ r.rated }} / {{ r.size }}</td>
+    <td class="num">{{ r.ups }}</td>
+  </tr>
+  {% else %}
+  <tr><td colspan="6" class="muted">No digests yet.</td></tr>
+  {% endfor %}
+</table>
+{% endblock %}

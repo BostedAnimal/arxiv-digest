@@ -1,0 +1,1 @@
+{% if demo %}Demo · day {{ day_i }} of {{ n_days }} · {{ n_labels }} vote{{ '' if n_labels == 1 else 's' }} learned{% else %}{{ n_labels }} vote{{ '' if n_labels == 1 else 's' }} learned · {% if backlog %}{{ backlog }} day{{ '' if backlog == 1 else 's' }} waiting · {% endif %}harvested {{ last_harvest }}{% endif %}

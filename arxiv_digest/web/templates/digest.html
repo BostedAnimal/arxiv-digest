@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+{% block title %}Digest #{{ d.digest_no }} · arXiv digest{% endblock %}
+{% block content %}
+<style>
+  .card { display: flex; gap: 14px; background: var(--card); border: 1px solid var(--line); border-radius: 10px;
+          padding: 14px 16px; margin: 10px 0; transition: border-color .15s, background .15s; }
+  .card.voted-up { border-color: var(--up); }
+  .card.voted-down { opacity: .62; }
+  .rank { color: var(--muted); font-variant-numeric: tabular-nums; min-width: 22px; padding-top: 2px; }
+  .body { flex: 1; min-width: 0; }
+  .card h2 { font-size: 17px; line-height: 1.35; margin: 0 0 4px; }
+  .card h2 a { text-decoration: none; }
+  .card h2 a:hover { text-decoration: underline; }
+  .authors { color: var(--muted); font-size: 14px; }
+  .meta { margin: 6px 0; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 12px; }
+  .chip { background: var(--chip); border-radius: 999px; padding: 1px 8px; }
+  .chip.on { background: var(--chip-on); }
+  .comments { color: var(--muted); }
+  details summary { cursor: pointer; color: var(--muted); font-size: 14px; }
+  details p { margin: 6px 0 0; font-size: 15px; }
+  .why { font-size: 13px; color: var(--muted); margin-top: 6px; }
+  .why span { color: var(--text); }
+  .actions { display: flex; align-items: center; gap: 12px; margin-top: 8px; font-size: 14px; }
+  .actions a { color: var(--muted); }
+  .spacer { flex: 1; }
+  .vote { font-size: 20px; line-height: 1; padding: 6px 12px; border-radius: 8px; cursor: pointer;
+          border: 1px solid var(--line); background: transparent; }
+  .vote:hover { border-color: var(--muted); }
+  .vote.up.active { background: var(--up-bg); border-color: var(--up); }
+  .vote.down.active { background: var(--down-bg); border-color: var(--down); }
+  .htmx-request.vote { opacity: .5; }
+  .progress-line { color: var(--muted); font-size: 14px; display: flex; gap: 10px; align-items: center; }
+  .meter { flex: 1; height: 6px; background: var(--line); border-radius: 3px; overflow: hidden; }
+  .meter span { display: block; height: 100%; background: var(--accent); }
+  .pager { display: flex; justify-content: space-between; margin-top: 18px; color: var(--muted); }
+  #progress { position: sticky; top: 49px; background: var(--bg); padding: 8px 0; z-index: 4; }
+</style>
+
+<h1>Digest #{{ d.digest_no }} · arXiv announcement of {{ d.announce_date|day }}</h1>
+{% if d.kind == 'random' %}
+<p class="sub">Cold start: {{ d.size }} papers picked <b>at random</b> from {{ d.n_candidates }} new ones. Rate them all — this is how the model learns what you like.</p>
+{% else %}
+<p class="sub">Ranked for you from {{ d.n_candidates }} new papers. A few unexpected picks are mixed in on purpose — rate those too.</p>
+{% endif %}
+{% if not is_latest %}<div class="banner">You are looking at an older digest. <a href="{{ base }}/">Go to the current one →</a></div>{% endif %}
+{% if demo %}
+<div class="banner demo">
+  <b>Public demo.</b> You get your own fresh model: rate some papers (aim for 15+ on day 1), then press
+  <i>Next day</i> and watch the ranking adapt to you. Your votes are kept only in this server's memory, never in the author's model.
+  <div class="demo-actions">
+    {% if day_i < n_days %}<form method="post" action="{{ base }}/next"><input type="hidden" name="day" value="{{ day_i }}"><button class="btn primary">Next day → ({{ day_i + 1 }} of {{ n_days }})</button></form>
+    {% else %}<span class="muted">Last demo day reached.</span>{% endif %}
+    <form method="post" action="{{ base }}/reset"><button class="btn">Start over</button></form>
+  </div>
+</div>
+<style>
+  .demo-actions { display: flex; gap: 10px; margin-top: 8px; flex-wrap: wrap; }
+  .btn { font: inherit; padding: 6px 14px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--text); cursor: pointer; }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+</style>
+{% endif %}
+
+<div id="progress">{% include "_progress.html" %}</div>
+
+{% for r in items %}{% include "_card.html" %}{% endfor %}
+
+<div class="pager">
+  <span>{% if d.digest_no > 1 %}<a href="{{ base }}/digest/{{ d.digest_no - 1 }}">← digest #{{ d.digest_no - 1 }}</a>{% endif %}</span>
+  <span>{% if not is_latest %}<a href="{{ base }}/digest/{{ d.digest_no + 1 }}">digest #{{ d.digest_no + 1 }} →</a>{% endif %}</span>
+</div>
+{% endblock %}

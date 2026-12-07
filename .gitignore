@@ -1,0 +1,12 @@
+.venv/
+__pycache__/
+*.pyc
+*.egg-info/
+.pytest_cache/
+# local DB with personal ratings, model cache, logs: never pushed
+data/
+logs/
+# generated demo data and Space staging folder (rebuilt by `digest deploy-space`)
+deploy/space/
+# local Claude Code preview configs (contain machine-specific paths)
+.claude/

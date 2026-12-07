@@ -1,0 +1,31 @@
+{% set cid = 'card-' ~ r.id|replace('.', '-')|replace('/', '-') %}
+<article class="card{% if r.label == 1 %} voted-up{% elif r.label == -1 %} voted-down{% endif %}" id="{{ cid }}">
+  <div class="rank">{{ r.rank }}</div>
+  <div class="body">
+    <h2><a href="{{ base }}/go/{{ d.digest_no }}/{{ r.id }}/abs" target="_blank" rel="noopener">{{ r.title }}</a></h2>
+    <div class="authors">{{ r.authors|authors }}</div>
+    <div class="meta">
+      {% for c in r.categories.split() %}<span class="chip{% if c in followed %} on{% endif %}">{{ c }}</span>{% endfor %}
+      {% if r.comments %}<span class="comments">{{ r.comments }}</span>{% endif %}
+    </div>
+    <details><summary>Abstract</summary><p>{{ r.abstract }}</p></details>
+    {% set w = why.get(r.id) %}
+    {% if w %}
+    <div class="why">
+      Why: {% for name, v in w.reasons %}<span>{{ name }}</span>{% if not loop.last %}, {% endif %}{% else %}<span>exploring</span>{% endfor %}
+      {% if w.similar_title and w.similarity > 0.6 %} · like “{{ w.similar_title|truncate(70) }}”{% endif %}
+    </div>
+    {% endif %}
+    <div class="actions">
+      <a href="{{ base }}/go/{{ d.digest_no }}/{{ r.id }}/abs" target="_blank" rel="noopener">abs</a>
+      <a href="{{ base }}/go/{{ d.digest_no }}/{{ r.id }}/pdf" target="_blank" rel="noopener">pdf</a>
+      <span class="spacer"></span>
+      <button class="vote up{% if r.label == 1 %} active{% endif %}" title="Thumbs up (click again to undo)"
+              hx-post="{{ base }}/vote/{{ d.digest_no }}/{{ r.id }}" hx-vals='{"label": "up"}'
+              hx-target="#{{ cid }}" hx-swap="outerHTML">👍</button>
+      <button class="vote down{% if r.label == -1 %} active{% endif %}" title="Thumbs down (click again to undo)"
+              hx-post="{{ base }}/vote/{{ d.digest_no }}/{{ r.id }}" hx-vals='{"label": "down"}'
+              hx-target="#{{ cid }}" hx-swap="outerHTML">👎</button>
+    </div>
+  </div>
+</article>

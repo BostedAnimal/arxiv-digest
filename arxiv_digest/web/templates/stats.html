@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block title %}Stats · arXiv digest{% endblock %}
+{% block content %}
+{% macro rate(t) %}{% if t[0] is none %}<span class="muted">–</span>{% else %}{{ (100 * t[0])|round|int }}%<span class="muted"> ({{ t[1] }})</span>{% endif %}{% endmacro %}
+<h1>Learning so far</h1>
+<p class="sub">Quick live view. Each digest is ranked by the model as it was <i>before</i> that digest (test-then-train), so these numbers are honest.
+  The full two-week report with baselines and confidence intervals comes from <code>digest report</code>.</p>
+<table>
+  <tr>
+    <th>#</th><th>Day</th><th class="num">Votes known</th><th class="num">👍 rate, top 10</th>
+    <th class="num">👍 rate, ranked</th><th class="num">👍 rate, explore</th><th class="num">👍 rate, random</th>
+    <th class="num">Uncertainty tr(Σ)</th>
+  </tr>
+  {% for r in rows %}
+  <tr>
+    <td><a href="{{ base }}/digest/{{ r.digest_no }}">#{{ r.digest_no }}</a></td>
+    <td>{{ r.announce_date }}</td>
+    <td class="num">{{ r.n_labels }}</td>
+    <td class="num">{{ rate(r.p_at_10) }}</td>
+    <td class="num">{{ rate(r.by_slot.exploit) }}</td>
+    <td class="num">{{ rate(r.by_slot.explore) }}</td>
+    <td class="num">{{ rate(r.by_slot.random) }}</td>
+    <td class="num">{{ '%.2f'|format(r.trace_cov) }}</td>
+  </tr>
+  {% else %}
+  <tr><td colspan="8" class="muted">No digests yet.</td></tr>
+  {% endfor %}
+</table>
+<p class="muted" style="font-size:13px">Digest 1 is fully random, so its “top 10” is just the first 10 random papers: the baseline.
+  “Random” rows estimate how many papers in the pool you would like by chance. Numbers in brackets are how many rated papers each rate is based on.</p>
+{% endblock %}

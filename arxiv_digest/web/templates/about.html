@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}About · arXiv digest{% endblock %}
+{% block content %}
+<h1>About this digest</h1>
+{% if demo %}
+<p class="sub">A public demo of a personal arXiv digest that learns what you like from 👍/👎 (online Bayesian linear
+  regression with Thompson sampling). It replays frozen, real arXiv announcement days; your votes train a private
+  model that lives only in this server's memory.{% if has_report %} See the <a href="/report">two-week report</a>.{% endif %}
+  {% if has_simulation %}The <a href="/simulation">simulated-user check</a> shows how it was tested before real use.{% endif %}</p>
+{% else %}
+<p class="sub">Settings are fixed for the two-week experiment (edit <code>arxiv_digest/config.py</code> to change them before you start).</p>
+{% endif %}
+<table>
+  <tr><th>Categories</th><td>{{ s.categories|join(', ') }}</td></tr>
+  <tr><th>Digest size</th><td>first digest {{ s.day1_size }} random papers; afterwards {{ s.digest_size }}
+      ({{ s.n_exploit }} ranked, {{ s.n_explore }} explore, {{ s.n_random }} random)</td></tr>
+  <tr><th>Model</th><td>Bayesian linear regression with Thompson sampling, {{ dim or '–' }} features,
+      prior variance {{ s.prior_var }}, noise variance {{ s.noise_var }}</td></tr>
+  <tr><th>Embeddings</th><td>{{ s.embed_model }}, PCA to {{ s.pca_dim }} dimensions (frozen)</td></tr>
+  <tr><th>{{ 'Demo days' if demo else 'First digest day' }}</th><td>{{ first_day or '–' }}</td></tr>
+  <tr><th>Papers in database</th><td>{{ n_papers }}</td></tr>
+  <tr><th>Data</th><td>arXiv OAI-PMH ({{ s.oai_url }}){% if not demo %}, stored in <code>{{ s.db_path }}</code>{% endif %}</td></tr>
+</table>
+<p class="muted" style="font-size:13px">Thank you to arXiv for use of its open access interoperability.</p>
+{% endblock %}
