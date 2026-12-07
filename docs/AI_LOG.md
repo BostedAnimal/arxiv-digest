@@ -21,7 +21,7 @@
 | Evaluation | test-then-train, random slots for an unbiased base rate, simulated users | kept |
 | Features | whitened PCA | un-whitened PCA, after tuning with simulated users (late P@10 50% → 62%) |
 | Public demo | Hugging Face Docker Space | static GitHub Pages site running the same Python code in the browser (Pyodide), because Docker Spaces now need a paid plan |
-| Two-week run | one digest per day | catch-up mode: the 10 announcement days rated back to back; the report states this |
+| Two-week run | one digest per day | catch-up mode: the 14 announcement days rated back to back; the report states this |
 
 ## What had to be corrected
 
