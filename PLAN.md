@@ -186,7 +186,6 @@ arxiv_digest/
   cli.py                 start | catch-up | harvest | embed | next | serve | status | show | vote |
                          report | simulate | build-site | export-demo | deploy-space
 start_digest.bat         daily launcher (runs `digest start`)
-catch_up.bat             catch-up launcher (runs `digest catch-up`)
 docs/AI_LOG.md           tools, key prompts, decisions, what had to be corrected
 docs/LESSONS.md          lessons learned
 report/                  report.html (real use) and simulation.html

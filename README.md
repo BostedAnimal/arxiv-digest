@@ -69,11 +69,11 @@ Rate every paper, and close the window when you're done.
 
 Run the tests with `.venv\Scripts\pytest`.
 
-**Catch-up mode (how the evaluation was actually run).** `catch_up.bat` (`digest catch-up --days N`, default 10)
+**Catch-up mode (how the evaluation was actually run).** `.venv\Scripts\digest catch-up --days N` (default 10)
 serves the latest N already-harvested announcement days one after another.
 - When every paper of a digest is rated, a *Next announcement day* button opens the next one, instead of waiting
   for the next calendar day.
-- Double-click it again to continue where you stopped.
+- Run it again to continue where you stopped.
 - It only starts on a database with no digests.
 - The evaluation is unchanged: each digest is still scored by the model frozen before it. The report states that
   the days were rated back to back.
@@ -87,7 +87,7 @@ serves the latest N already-harvested announcement days one after another.
 | Command | What it does |
 |---|---|
 | `digest start` | harvest → embed → pick today's digest → open the web UI (what the `.bat` runs) |
-| `digest catch-up` | rate the latest N harvested days back to back (what `catch_up.bat` runs; used for the evaluation) |
+| `digest catch-up` | rate the latest N harvested days back to back (used for the evaluation) |
 | `digest serve` | only the web UI |
 | `digest status` | papers, harvests, digests, votes |
 | `digest report` | write `report/report.html` (the two-week evaluation) |
