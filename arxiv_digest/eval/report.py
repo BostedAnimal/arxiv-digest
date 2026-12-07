@@ -14,7 +14,7 @@ from ..features.transform import load_transform
 from .charts import line_chart, page
 from .metrics import bootstrap_ci, up_rate
 from .prequential import digest_metrics
-from .replay import RANKERS, replay
+from .replay import replay
 
 
 def _pct(v, digits=0) -> str:
@@ -61,130 +61,117 @@ def render_report(conn: sqlite3.Connection, settings: Settings, simulation_link:
     late_p10 = bootstrap_ci(np.array(late_top), up_rate)
     drift, any_drift, late_drift = _drift_section(m)
     # If my standard drifted anywhere, the pooled random slots mix standards: use the cold-start digest's
-    # 50 random papers as the base rate instead. If it drifted at the end, the late numbers are an upper
+    # random papers as the base rate instead. If it drifted at the end, the late numbers are an upper
     # bound, and the lift compares the first ranked digests (same standard as the cold start) instead.
     random_labels = m[0]["random_labels"] if any_drift else [l for d in m for l in d["random_labels"]]
     base = bootstrap_ci(np.array(random_labels), up_rate)
-    base_label = "base rate (cold-start digest, random)" if any_drift else "base rate (random papers liked)"
     lift_top, lift_span = (early_top, early) if late_drift else (late_top, late)
     lift = lift_ci(lift_top, random_labels)
-    lift_label = (f"lift: digests {lift_span[0]['digest_no']}–{lift_span[-1]['digest_no']} vs. random"
-                  if lift_span else "lift over random")
     n_votes = sum(d["rated"] for d in m)
     n_up = sum(d["ups"] for d in m)
     first, last = m[0], m[-1]
     rated_on = sorted({d["opened_on"] for d in m})
-    pacing = (f"<p><b>Pacing.</b> These {len(m)} announcement days were rated back to back in catch-up mode, on "
-              f"{len(rated_on)} calendar day{'s' if len(rated_on) > 1 else ''}, not one digest per day as they "
-              f"were announced. Test-then-train still holds: each digest is scored by the model snapshot frozen "
-              f"before it. But it cannot show how my interests drift from day to day, and rating many digests in one "
-              f"sitting can loosen the rating standard, which the drift check above tests.</p>"
-              ) if len(rated_on) < len(m) else ""
 
-    def ci_sub(t):
-        return f"95% CI {_pct(t[1])}–{_pct(t[2])}"
+    def rng(t):
+        return f"likely range {_pct(t[1])}–{_pct(t[2])}"
 
     tiles = "".join([
-        _tile(str(len(m)), "digests", f"{first['announce_date']} → {last['announce_date']}"),
+        _tile(str(len(m)), "days rated", f"{first['announce_date']} → {last['announce_date']}"),
         _tile(str(n_votes), "votes", f"{n_up} 👍 · {n_votes - n_up} 👎"),
-        _tile(_pct(base[0], 1), base_label, f"95% CI {_pct(base[1], 1)}–{_pct(base[2], 1)}, n={len(random_labels)}"),
-        *([_tile(_pct(early_p10[0]), f"P@10, first {len(early)} ranked digests", ci_sub(early_p10))] if early else []),
-        _tile(_pct(late_p10[0]), f"P@10, last {len(late)} digests", ci_sub(late_p10) + (" · upper bound (rater drift)" if late_drift else "")),
-        _tile("–" if math.isnan(lift[0]) else f"{lift[0]:.1f}×", lift_label,
-              "" if math.isnan(lift[1]) else f"95% CI {lift[1]:.1f}×–{lift[2]:.1f}×"),
+        _tile(_pct(base[0]), "random papers I liked", rng(base) + (" (day 1)" if any_drift else "")),
+        *([_tile(_pct(early_p10[0]), f"liked in the top 10, days {early[0]['digest_no']}–{early[-1]['digest_no']}",
+                 rng(early_p10))] if early else []),
+        _tile(_pct(late_p10[0]), f"liked in the top 10, last {len(late)} days",
+              rng(late_p10) + (" · too high, see below" if late_drift else "")),
+        _tile("–" if math.isnan(lift[0]) else f"{lift[0]:.1f}×",
+              f"better than random (days {lift_span[0]['digest_no']}–{lift_span[-1]['digest_no']})" if lift_span
+              else "better than random",
+              "" if math.isnan(lift[1]) else f"likely range {lift[1]:.1f}×–{lift[2]:.1f}×"),
     ])
 
-    xs = [d["digest_no"] for d in m]
     c_p10 = line_chart(
-        "p10", "Is the ranking getting better?",
-        "Share of 👍 among the top 10 ranked papers of each digest, scored by the model as it was <i>before</i> that digest. "
-        "Digest 1 is random by design. nDCG@10 also rewards putting the 👍 papers higher within the top 10.",
-        "digest", "score",
-        [{"name": "Precision@10", "slot": 1, "points": [(d["digest_no"], d["p_at_10"]) for d in m]},
-         {"name": "nDCG@10", "slot": 2, "points": [(d["digest_no"], d["ndcg_at_10"]) for d in m]}],
-        y_range=(0, 1), pct=True, ref=(base[0], "base rate (random)"))
-    slots = {"thompson": 1, "logistic": 2, "topic_only": 3, "metadata": 4}
+        "p10", "Did the ranking get better?",
+        "Share of the top 10 papers each day that I gave a 👍. Day 1 was completely random, so it shows what I like by chance.",
+        "day", "liked in top 10",
+        [{"name": "liked in the top 10", "slot": 1, "points": [(d["digest_no"], d["p_at_10"]) for d in m]}],
+        y_range=(0, 1), pct=True, ref=(base[0], "liked by chance"))
+    names = {"thompson": "my model", "logistic": "logistic regression",
+             "topic_only": "my model, topics only", "metadata": "simple rule (venue, code link)"}
     c_auc = line_chart(
-        "auc", "Does the model separate 👍 from 👎?",
-        "AUC on each digest's rated papers, every ranker trained only on earlier digests (replay). 0.5 = coin flip.",
-        "digest", "AUC",
-        [{"name": RANKERS[k], "slot": s, "points": [(r["digest_no"], r["auc"]) for r in rp[k]]} for k, s in slots.items()],
-        y_range=(0.2, 1.0), decimals=2, ref=(0.5, "random ranker"))
+        "auc", "Is it better than simpler methods?",
+        "How well each method separates papers I liked from ones I didn't (1.0 = perfectly, 0.5 = coin flip). "
+        "Every method only learns from the days before.",
+        "day", "score",
+        [{"name": names[k], "slot": s, "points": [(r["digest_no"], r["auc"]) for r in rp[k]]}
+         for s, k in enumerate(names, start=1)],
+        y_range=(0.2, 1.0), decimals=2, ref=(0.5, "coin flip"))
     c_trace = line_chart(
-        "trace", "The model's uncertainty shrinks as votes come in",
-        "Trace of the posterior covariance Σ (sum of the weight variances) in the snapshot used for each digest. "
-        "Thompson sampling explores less as this falls.",
-        "digest", "tr(Σ)",
-        [{"name": "tr(Σ)", "slot": 1, "points": [(d["digest_no"], d["trace_cov"]) for d in m]}], decimals=2)
+        "trace", "The model gets more sure of itself",
+        "Total uncertainty of the model's weights before each day (the trace of its covariance matrix). Thompson "
+        "sampling explores where the model is unsure, so it explores less as this goes down.",
+        "day", "uncertainty",
+        [{"name": "uncertainty", "slot": 1, "points": [(d["digest_no"], d["trace_cov"]) for d in m]}], decimals=2)
     c_slots = line_chart(
-        "slots", "👍 rate by slot type",
-        "Ranked (exploit) picks vs. Thompson exploration picks vs. uniformly random picks, per digest.",
-        "digest", "👍 rate",
-        [{"name": "ranked (exploit)", "slot": 1, "points": [(d["digest_no"], d["rate_exploit"]) for d in m]},
-         {"name": "explore (Thompson)", "slot": 2, "points": [(d["digest_no"], d["rate_explore"]) for d in m]},
-         {"name": "random", "slot": 3, "points": [(d["digest_no"], d["rate_random"]) for d in m]}],
+        "slots", "How the three kinds of picks did",
+        "Each day: 19 top picks, 4 exploration picks (from a Thompson sample) and 2 completely random papers, mixed together.",
+        "day", "liked",
+        [{"name": "top picks", "slot": 1, "points": [(d["digest_no"], d["rate_exploit"]) for d in m]},
+         {"name": "exploration picks", "slot": 2, "points": [(d["digest_no"], d["rate_explore"]) for d in m]},
+         {"name": "random papers", "slot": 3, "points": [(d["digest_no"], d["rate_random"]) for d in m]}],
         y_range=(0, 1), pct=True)
-    c_eff = line_chart(
-        "eff", "Label efficiency",
-        "Precision@10 against the number of votes the model had seen.",
-        "votes seen", "precision@10",
-        [{"name": "Precision@10", "slot": 1, "points": [(d["labels_before"], d["p_at_10"]) for d in m]}],
-        y_range=(0, 1), pct=True, ref=(base[0], "base rate (random)"))
 
     rows = "".join(
-        f"<tr><td>#{d['digest_no']}</td><td>{d['announce_date']}</td><td>{d['kind']}</td><td>{d['n_candidates']}</td>"
-        f"<td>{d['rated']}/{d['size']}</td><td>{d['ups']}</td><td>{d['labels_before']}</td><td>{_pct(d['p_at_10'])}</td>"
-        f"<td>{'–' if math.isnan(d['ndcg_at_10']) else f'{d['ndcg_at_10']:.2f}'}</td>"
-        f"<td>{'–' if math.isnan(d['auc']) else f'{d['auc']:.2f}'}</td><td>{d['trace_cov']:.2f}</td></tr>"
-        for d in m)
-    table = ("<table><tr><th>Digest</th><th>Announced</th><th>Type</th><th>Pool</th><th>Rated</th><th>👍</th>"
-             "<th>Votes before</th><th>P@10</th><th>nDCG@10</th><th>AUC</th><th>tr(Σ)</th></tr>" + rows + "</table>")
-    sim = (f'<p>The simulated-user check that was run before real use is in <a href="{html.escape(simulation_link)}">'
-           f'the simulation report</a>.</p>') if simulation_link else ""
+        f"<tr><td>{d['digest_no']}</td><td>{d['announce_date']}</td><td>{d['n_candidates']}</td>"
+        f"<td>{d['ups']} of {d['rated']}</td><td>{d['labels_before']}</td><td>{_pct(d['p_at_10'])}</td>"
+        f"<td>{d['trace_cov']:.2f}</td></tr>" for d in m)
+    table = ("<table><tr><th>Day</th><th>arXiv announcement</th><th>New papers</th><th>I liked</th>"
+             "<th>Votes learned before</th><th>Liked in top 10</th><th>Uncertainty</th></tr>" + rows + "</table>")
+    pacing = (f"<li>I rated the days back to back in catch-up mode ("
+              f"{'all in one day' if len(rated_on) == 1 else f'over {len(rated_on)} days'}) instead of one per day, so this doesn't show my interests "
+              f"changing from day to day.</li>") if len(rated_on) < len(m) else ""
+    sim = (f'<p>Before collecting my own votes I tested the whole system with simulated users: '
+           f'<a href="{html.escape(simulation_link)}">simulation report</a>.</p>') if simulation_link else ""
 
     body = f"""
-<h1>How the arXiv digest learned my taste</h1>
-<p class="lede">{len(m)} digests of new arXiv papers (one per announcement day, {first['announce_date']} to
-{last['announce_date']}) in {', '.join(settings.categories)}, ranked by an online
-Bayesian linear model with Thompson sampling and rated with 👍/👎. Every number below is computed from the
-logged votes with test-then-train evaluation.</p>
+<h1>Does my arXiv digest learn what I like?</h1>
+<p class="lede">I built a daily digest of new arXiv papers ({', '.join(settings.categories)}) that learns from
+👍 and 👎. Over {len(m)} days of arXiv announcements I rated every paper it showed me. The ranking model is a
+Bayesian linear model with Thompson sampling, and it updates after every vote. This page shows how well it learned.</p>
 <div class="tiles">{tiles}</div>
 {c_p10}
-<h2>Model quality against baselines</h2>
+<p>Day 1 was random, and I liked {_pct(up_rate(m[0]['random_labels']))} of its {len(m[0]['random_labels'])} papers. Once the model had my first votes,
+{_pct(early_p10[0])} of its top 10 were papers I liked in days {early[0]['digest_no']}–{early[-1]['digest_no']}, and
+{_pct(late_p10[0])} in the last {len(late)} days.</p>
+{drift}
 {c_auc}
-<div class="note">Replay caveat: the rated papers were selected by this system's own policy, so the replay compares
-<i>scoring models</i> on that data. It cannot show what exploration buys; the simulation report does that with a
-user whose every label is known.</div>
-<h2>Why Thompson sampling: exploration that fades</h2>
+<div class="note">One catch: the papers I rated were chosen by my model, so this compares the methods on its picks.
+The simulation report tests exploration properly, with a simulated user whose every answer is known.</div>
 {c_trace}
 {c_slots}
-{c_eff}
-{drift}
-<h2>Per digest</h2>
+<h2>Day by day</h2>
 {table}
-<h2>Method</h2>
-<p><b>Test-then-train.</b> A model snapshot is frozen before each digest is built; the digest's votes then
-score that snapshot. P@10 uses the top-10 <i>ranked</i> papers (exploration and random picks are mixed in at
-random positions below rank 5 and excluded). <b>Base rate</b> is the 👍 rate on uniformly random papers (all of digest 1
-plus {settings.n_random} per later digest), an unbiased estimate of how many papers in the pool I like.
-If the rater-drift check finds a looser standard anywhere, the base rate is taken from the cold-start digest
-alone, so it is not mixed with the looser stretch. <b>Lift</b> = late P@10 / base rate, or early ranked P@10 / base rate
-if the standard was looser at the end. Intervals are 95% percentile bootstrap.</p>
+<h2>How I measured it</h2>
+<ul>
+<li>Before each day the model was frozen, and that day's votes tested it. So it never saw the answers in advance.</li>
+<li>"Liked in the top 10" only counts the model's own top picks. The exploration and random picks were mixed in
+below rank 5 and are left out.</li>
+<li>"Liked by chance" comes from completely random papers: all of day 1, plus 2 per day hidden among the others.</li>
+<li>The likely ranges are 95% confidence intervals (bootstrap), because one person's votes are a small sample.</li>
 {pacing}
-<p><b>Caveats.</b> One user and about {n_votes} votes, so intervals are wide. arXiv volume and topics vary by day.
-Votes on one digest can be changed later; the replay uses the final votes. AUC needs both 👍 and 👎 among a
-digest's rated papers, so it is unreliable in digests where nearly every shown paper was liked.</p>
+<li>The "separates likes from dislikes" score needs some 👎 on a day, so it jumps around on days where I liked almost
+everything.</li>
+</ul>
 {sim}
 """
-    return page("arXiv digest ranking report", body, "Two-week evaluation of an online-learned arXiv paper ranker")
+    return page("Does my arXiv digest learn what I like?", body, "A student project: an arXiv digest that learns from thumbs up/down")
 
 
 def _drift_section(m: list[dict]) -> tuple[str, bool, bool]:
-    """Did my rating standard change? Uniformly random papers don't get better as the model learns,
-    so a rising 👍 rate on them means a looser standard (or friendlier days), not a better ranker.
+    """Did my rating standard change? Random papers don't get better as the model learns, so if I like
+    more of them, I've become more generous (or the days suited me), not the model better.
 
-    The ranked digests are split into up to three consecutive stretches, each compared with the cold-start
-    digest. Returns (html, drifted anywhere, drifted in the last stretch)."""
+    The ranked days are split into up to three stretches, each compared with day 1.
+    Returns (html, looser anywhere, looser in the last stretch)."""
     later = m[1:]
     if not later:
         return "", False, False
@@ -192,37 +179,31 @@ def _drift_section(m: list[dict]) -> tuple[str, bool, bool]:
     bounds = [round(i * len(later) / n_blocks) for i in range(n_blocks + 1)]
     blocks = [later[a:b] for a, b in zip(bounds, bounds[1:])]
     cold = m[0]["random_labels"]
-    rows, drifted, spans = [f"<tr><td>digest {m[0]['digest_no']} (cold start, all random)</td>"
-                            f"<td>{sum(l == 1 for l in cold)} of {len(cold)}</td>"
-                            f"<td>{_ci(bootstrap_ci(np.array(cold), up_rate))}</td><td></td></tr>"], [], []
+    rows, drifted, spans = [f"<tr><td>day {m[0]['digest_no']} (all random)</td>"
+                            f"<td>{sum(l == 1 for l in cold)} of {len(cold)}</td><td>{_pct(up_rate(cold))}</td>"
+                            f"<td></td></tr>"], [], []
     for b in blocks:
         labels = [l for d in b for l in d["random_labels"]]
-        ci = bootstrap_ci(np.array(labels), up_rate) if labels else None
-        rose = bool(labels) and ci[1] > up_rate(cold)
+        rose = bool(labels) and bootstrap_ci(np.array(labels), up_rate)[1] > up_rate(cold)
         span = f"{b[0]['digest_no']}–{b[-1]['digest_no']}" if len(b) > 1 else f"{b[0]['digest_no']}"
         drifted.append(rose)
         spans.append(span)
-        rows.append(f"<tr><td>random slots, digests {span}</td><td>{sum(l == 1 for l in labels)} of {len(labels)}</td>"
-                    f"<td>{_ci(ci) if ci else '–'}</td><td>{'<b>looser</b>' if rose else 'same'}</td></tr>")
-    rows = "".join(rows)
+        rows.append(f"<tr><td>random papers, days {span}</td><td>{sum(l == 1 for l in labels)} of {len(labels)}</td>"
+                    f"<td>{_pct(up_rate(labels))}</td><td>{'<b>more generous</b>' if rose else 'about the same'}</td></tr>")
     loose = [s for s, d in zip(spans, drifted) if d]
     if not loose:
-        verdict = ("No clear change: in every stretch the 👍 rate on random papers stayed within its uncertainty of "
-                   "the cold-start rate, so the rise in precision@10 can be credited to the model.")
+        verdict = "My standard stayed about the same the whole time, so the improvement is the model's."
     elif drifted[-1]:
-        verdict = (f"<b>Looser in digests {', '.join(loose)}.</b> There the 👍 rate on random papers is clearly above "
-                   "the cold-start rate, so part of the precision@10 in that stretch reflects me liking more papers "
-                   "overall (fatigue or a looser standard, or days that suited me), not only the model. That includes "
-                   "the last digests, so the late numbers are an upper bound; the lift compares the first ranked "
-                   "digests with the cold start instead.")
+        verdict = (f"<b>In days {', '.join(loose)} I was more generous,</b> including at the end. Those days look better "
+                   "than they should, so I compare the first ranked days with day 1 instead.")
     else:
-        verdict = (f"<b>Looser in digests {', '.join(loose)} only.</b> There the 👍 rate on random papers is clearly "
-                   "above the cold-start rate, so precision@10 in that stretch overstates the model. In the last "
-                   f"stretch (digests {spans[-1]}) the rate is back at the cold-start level, so the late precision@10 "
-                   "is credited to the model, and the base rate comes from the cold-start digest alone.")
-    return f"""<h2>Did my rating standard drift?</h2>
-<p>Uniformly random papers do not get better as the model learns, so their 👍 rate is a check on me, the rater.</p>
-<table><tr><th>Random papers</th><th>👍</th><th>👍 rate [95% CI]</th><th>vs. cold start</th></tr>{rows}</table>
+        verdict = (f"<b>In days {', '.join(loose)} I was more generous</b> (probably tired of rating), so those days look "
+                   f"better than they should. In days {spans[-1]} I was strict again, back at my day-1 level, and the "
+                   "model still did well. That's why I trust the final numbers, and why I compare them with day 1 only.")
+    return f"""<h2>Was it the model, or was I just liking more papers?</h2>
+<p>To check this, every day had 2 completely random papers mixed in. Random papers can't get better as the model
+learns, so if I like more of them, it's me who changed.</p>
+<table><tr><th>Random papers</th><th>I liked</th><th>Rate</th><th>Compared with day 1</th></tr>{"".join(rows)}</table>
 <div class="note">{verdict}</div>""", bool(loose), drifted[-1]
 
 

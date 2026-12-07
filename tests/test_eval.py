@@ -70,7 +70,7 @@ def test_prequential_replay_and_report_end_to_end(setup):
     assert math.isnan(rp["random"][2]["auc"]) or abs(rp["random"][2]["auc"] - 0.5) < 0.15
 
     page = render_report(conn, s)
-    assert "How the arXiv digest learned my taste" in page and page.count('class="chart"') == 5
+    assert "Does my arXiv digest learn what I like?" in page and page.count('class="chart"') == 4
 
 
 def test_simulation_runs_all_policies(setup):
@@ -94,7 +94,7 @@ def test_drift_check_flags_only_the_loose_stretch():
     m = [{"digest_no": 1, "random_labels": cold}] + [
         {"digest_no": n, "random_labels": [1, 1] if 6 <= n <= 9 else [-1, -1]} for n in range(2, 14)]
     html, any_drift, late_drift = _drift_section(m)
-    assert any_drift and not late_drift and "Looser in digests 6–9 only" in html
+    assert any_drift and not late_drift and "In days 6–9 I was more generous" in html and "strict again" in html
     m_end = m[:1] + [{"digest_no": n, "random_labels": [1, 1] if n >= 10 else [-1, -1]} for n in range(2, 14)]
     assert _drift_section(m_end)[1:] == (True, True)
     m_same = m[:1] + [{"digest_no": n, "random_labels": [1, -1, -1, -1, -1]} for n in range(2, 14)]

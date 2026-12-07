@@ -83,4 +83,4 @@ def test_catch_up_serves_days_back_to_back_and_report_says_so(setup):
     client.post("/next")
     assert days() == ["2026-11-09", "2026-11-10", "2026-11-11"]    # 2026-11-12 is outside the catch-up block
     assert "Next announcement day" not in rate_all(3)
-    assert "rated back to back in catch-up mode, on 1 calendar day" in render_report(conn, s)
+    assert "back to back in catch-up mode (all in one day)" in render_report(conn, s)
