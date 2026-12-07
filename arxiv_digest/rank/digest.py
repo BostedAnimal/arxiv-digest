@@ -108,6 +108,37 @@ def next_digest(conn: sqlite3.Connection, settings: Settings, today_local: date,
     return NextDigest(no, True, len(days) - 1)
 
 
+# --- catch-up mode (temporary) -------------------------------------------------------------
+# Rate a block of past announcement days in one sitting instead of one digest per calendar day.
+# The test-then-train evaluation is unchanged (each digest is still ranked by a snapshot frozen
+# before it); only the pacing differs, and the report states it.
+
+def start_catch_up(conn: sqlite3.Connection, days: list[str]) -> None:
+    """Serve exactly these announcement days, oldest first, each as soon as the previous one is rated."""
+    set_meta(conn, "first_announce_date", days[0])
+    set_meta(conn, "catch_up_last", days[-1])
+    conn.commit()
+
+
+def catch_up_left(conn: sqlite3.Connection, today_utc: date) -> list[str]:
+    last = get_meta(conn, "catch_up_last")
+    return [d for d in backlog_days(conn, today_utc) if d <= last] if last else []
+
+
+def advance_catch_up(conn: sqlite3.Connection, settings: Settings, today_local: date, today_utc: date,
+                     log=print) -> int | None:
+    """Build the next catch-up digest, but only once every paper of the latest one has been rated."""
+    latest = conn.execute("SELECT MAX(digest_no) FROM digests").fetchone()[0]
+    left = catch_up_left(conn, today_utc)
+    if latest is None or not left:
+        return None
+    unrated = conn.execute(
+        """SELECT COUNT(*) FROM impressions i LEFT JOIN current_feedback f
+           ON f.digest_no = i.digest_no AND f.paper_id = i.paper_id WHERE i.digest_no = ? AND f.label IS NULL""",
+        (latest,)).fetchone()[0]
+    return None if unrated else build_digest(conn, settings, left[0], today_local, log=log)
+
+
 # --- building a digest ----------------------------------------------------------------
 
 def _place(exploit: list[int], others: list[int], size: int, protected_top: int, rng: np.random.Generator) -> list[int]:

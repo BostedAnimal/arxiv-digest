@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import sqlite3
 from contextlib import closing
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 
 from fastapi import FastAPI, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
@@ -15,7 +15,7 @@ from ..db import connect, get_meta
 from ..eval.metrics import slot_rates
 from ..eval.prequential import digest_metrics
 from ..features.transform import load_transform
-from ..rank.digest import backlog_days, digest_items, record_vote
+from ..rank.digest import advance_catch_up, backlog_days, catch_up_left, digest_items, record_vote
 from ..rank.explain import explain_digest, feature_groups
 from .render import JINJA
 
@@ -43,8 +43,8 @@ def create_app(settings: Settings) -> FastAPI:
     def db() -> sqlite3.Connection:
         return connect(settings.db_path)
 
-    # The server never harvests or builds digests (`start` does that before serving, under the same
-    # lock), so the frozen transform and the harvest/backlog status only change with the UTC date.
+    # The server never harvests, and builds digests only in catch-up mode (POST /next, which clears this
+    # cache), so the frozen transform and the harvest/backlog status otherwise only change with the UTC date.
     cache: dict = {}
 
     def groups(conn):
@@ -65,7 +65,7 @@ def create_app(settings: Settings) -> FastAPI:
             last = conn.execute("SELECT finished_at FROM harvest_runs WHERE ok = 1 ORDER BY id DESC LIMIT 1").fetchone()
             cache["status_day"], cache["status"] = today, {
                 "last_harvest": last["finished_at"][:16].replace("T", " ") + " UTC" if last else "never",
-                "backlog": len(backlog_days(conn, today))}
+                "backlog": len(backlog_days(conn, today)), "catch_up_left": len(catch_up_left(conn, today))}
         return cache["status"]
 
     def common(conn) -> dict:
@@ -109,6 +109,14 @@ def create_app(settings: Settings) -> FastAPI:
                 **common(conn), "r": digest_items(conn, digest_no, paper_id)[0], "d": digest_summary(conn, digest_no),
                 "why": why(conn, digest_no, only=paper_id),
             })
+
+    @app.post("/next")
+    def next_catch_up():
+        """Catch-up mode: open the next announcement day once the current digest is fully rated."""
+        with closing(db()) as conn:
+            if advance_catch_up(conn, settings, date.today(), datetime.now(timezone.utc).date(), log=lambda *_: None):
+                cache.clear()
+        return RedirectResponse("/", status_code=303)
 
     @app.get("/go/{digest_no}/{paper_id}/{kind}")
     def go(digest_no: int, paper_id: str, kind: str):

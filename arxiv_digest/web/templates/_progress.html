@@ -1,4 +1,7 @@
-{% if d.rated >= d.size %}
+{% if d.rated >= d.size and catch_up_left and is_latest is not false %}
+<div class="banner">All {{ d.size }} rated — {{ d.ups }} 👍. Your votes are learned.
+  <form method="post" action="{{ base }}/next" style="display:inline"><button class="btn primary">Next announcement day → ({{ catch_up_left }} left)</button></form></div>
+{% elif d.rated >= d.size %}
 <div class="banner">All {{ d.size }} rated — {{ d.ups }} 👍. Thanks! Your votes go into the next digest{% if backlog %}; {{ backlog }} announcement day{{ '' if backlog == 1 else 's' }} waiting, the next one opens on your next start{% else %}; come back after the next arXiv announcement{% endif %}.</div>
 {% else %}
 <div class="progress-line"><b>{{ d.rated }}</b> / {{ d.size }} rated · {{ d.ups }} 👍

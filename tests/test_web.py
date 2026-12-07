@@ -57,3 +57,30 @@ def test_other_pages_render_after_ranked_digest(setup):
     for path in ("/digest/1", "/history", "/stats", "/about"):
         assert client.get(path).status_code == 200, path
     assert client.get("/digest/99").status_code == 404
+
+
+def test_catch_up_serves_days_back_to_back_and_report_says_so(setup):
+    from arxiv_digest.eval.report import render_report
+    from arxiv_digest.rank.digest import start_catch_up
+
+    s, conn, client = _client(setup)
+    start_catch_up(conn, ["2026-11-09", "2026-11-10", "2026-11-11"])
+    next_digest(conn, s, date.today(), date(2026, 11, 13), log=lambda *_: None)
+    days = lambda: [r[0] for r in conn.execute("SELECT announce_date FROM digests ORDER BY digest_no")]  # noqa: E731
+    assert days() == ["2026-11-09"]
+    client.post("/next")
+    assert days() == ["2026-11-09"]                                    # not fully rated yet: no new digest
+
+    def rate_all(no):
+        page = ""
+        for r in digest_items(conn, no):
+            page = client.post(f"/vote/{no}/{r['id']}", data={"label": "up" if r["primary_cat"] == "cs.CV" else "down"}).text
+        return page
+
+    assert "Next announcement day" in rate_all(1) and "(2 left)" in client.get("/").text
+    assert client.post("/next").status_code == 303 and days() == ["2026-11-09", "2026-11-10"]
+    rate_all(2)
+    client.post("/next")
+    assert days() == ["2026-11-09", "2026-11-10", "2026-11-11"]    # 2026-11-12 is outside the catch-up block
+    assert "Next announcement day" not in rate_all(3)
+    assert "rated back to back in catch-up mode, on 1 calendar day" in render_report(conn, s)

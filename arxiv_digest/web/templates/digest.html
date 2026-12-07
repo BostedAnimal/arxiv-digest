@@ -34,6 +34,8 @@
   .meter span { display: block; height: 100%; background: var(--accent); }
   .pager { display: flex; justify-content: space-between; margin-top: 18px; color: var(--muted); }
   #progress { position: sticky; top: 49px; background: var(--bg); padding: 8px 0; z-index: 4; }
+  .btn { font: inherit; padding: 6px 14px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--text); cursor: pointer; }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
 </style>
 
 <h1>Digest #{{ d.digest_no }} · arXiv announcement of {{ d.announce_date|day }}</h1>
@@ -55,8 +57,6 @@
 </div>
 <style>
   .demo-actions { display: flex; gap: 10px; margin-top: 8px; flex-wrap: wrap; }
-  .btn { font: inherit; padding: 6px 14px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--text); cursor: pointer; }
-  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
 </style>
 {% endif %}
 

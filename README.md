@@ -60,9 +60,19 @@ Then **double-click `start_digest.bat`** once a day. It:
 
 Rate every paper, and close the window when you're done.
 
+**Fast track (catch-up mode, temporary).** Double-click **`catch_up.bat`** instead. It serves the latest 10
+already-harvested announcement days (two weeks of arXiv) one after another.
+- When every paper of a digest is rated, a *Next announcement day* button opens the next one, so the whole
+  experiment fits in one sitting: 50 + 9 × 25 = 275 ratings.
+- Double-click it again to continue where you stopped.
+- It must start on a database with no digests.
+- The evaluation is unchanged: each digest is still scored by the model frozen before it. The report states
+  that the days were rated back to back.
+
 | Command | What it does |
 |---|---|
 | `digest start` | harvest → embed → pick today's digest → open the web UI (what the `.bat` runs) |
+| `digest catch-up` | temporary fast track: rate the latest 10 harvested days back to back (what `catch_up.bat` runs) |
 | `digest serve` | only the web UI |
 | `digest status` | papers, harvests, digests, votes |
 | `digest report` | write `report/report.html` (the two-week evaluation) |

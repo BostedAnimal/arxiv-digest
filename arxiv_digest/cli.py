@@ -17,7 +17,7 @@ from .config import ROOT, Settings, get_settings
 from .db import connect, get_meta
 from .features.embed import embed_missing
 from .ingest.oai import harvest as oai_harvest
-from .rank.digest import digest_items, next_digest, record_vote
+from .rank.digest import catch_up_left, digest_items, next_digest, record_vote, start_catch_up
 
 app = typer.Typer(add_completion=False, no_args_is_help=True, help="arXiv daily digest that learns from your votes.")
 
@@ -166,6 +166,34 @@ def start(skip_harvest: bool = typer.Option(False, help="Use only what is alread
         typer.echo(f"The digest is already running - opening {url}")
         if browser:
             webbrowser.open(url)
+
+
+@app.command("catch-up")
+def catch_up(days: int = typer.Option(10, help="Announcement days to rate (10 = two weeks of arXiv)."),
+             port: int = typer.Option(8000, help="Local port for the web UI."),
+             browser: bool = typer.Option(True, help="Open the browser automatically.")) -> None:
+    """Temporary: rate the latest N already-harvested announcement days in one go (no daily pacing).
+
+    Run again to continue where you stopped. The report says the digests were rated in catch-up mode.
+    """
+    from .deploy import pick_days
+
+    s = get_settings()
+    with _lock_or_exit(s):
+        conn = connect(s.db_path)
+        if get_meta(conn, "catch_up_last") is None:
+            if conn.execute("SELECT COUNT(*) FROM digests").fetchone()[0]:
+                typer.secho("Digests already exist, so catch-up can't start (it needs a fresh database).", fg="red")
+                raise typer.Exit(1)
+            embed_missing(conn, s.embed_model, log=typer.echo)
+            chosen = pick_days(conn, days, _today_utc())
+            start_catch_up(conn, chosen)
+            typer.echo(f"Catch-up: {len(chosen)} announcement days, {chosen[0]} .. {chosen[-1]}")
+        nd = next_digest(conn, s, date.today(), _today_utc(), log=typer.echo)
+        typer.echo(f"  digest #{nd.digest_no}; {len(catch_up_left(conn, _today_utc()))} more day(s) after this one. "
+                   "Rate every paper, then press 'Next announcement day'.")
+        conn.close()
+        _serve(s, port, browser)
 
 
 @app.command()

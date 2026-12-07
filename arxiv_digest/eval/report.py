@@ -63,6 +63,12 @@ def render_report(conn: sqlite3.Connection, settings: Settings, simulation_link:
     n_votes = sum(d["rated"] for d in m)
     n_up = sum(d["ups"] for d in m)
     first, last = m[0], m[-1]
+    rated_on = sorted({d["opened_on"] for d in m})
+    pacing = (f"<p><b>Pacing.</b> These {len(m)} announcement days were rated back to back in catch-up mode, on "
+              f"{len(rated_on)} calendar day{'s' if len(rated_on) > 1 else ''} ({', '.join(rated_on)}), not one digest per day as they "
+              f"were announced. The evaluation is unaffected: each digest is still scored by the model snapshot frozen "
+              f"before it. What it cannot show is how my interests drift from day to day.</p>"
+              ) if len(rated_on) < len(m) else ""
 
     tiles = "".join([
         _tile(str(len(m)), "digests", f"{first['announce_date']} → {last['announce_date']}"),
@@ -123,7 +129,8 @@ def render_report(conn: sqlite3.Connection, settings: Settings, simulation_link:
 
     body = f"""
 <h1>How the arXiv digest learned my taste</h1>
-<p class="lede">{len(m)} daily digests of new arXiv papers in {', '.join(settings.categories)}, ranked by an online
+<p class="lede">{len(m)} digests of new arXiv papers (one per announcement day, {first['announce_date']} to
+{last['announce_date']}) in {', '.join(settings.categories)}, ranked by an online
 Bayesian linear model with Thompson sampling and rated with 👍/👎. Every number below is computed from the
 logged votes with test-then-train evaluation.</p>
 <div class="tiles">{tiles}</div>
@@ -145,6 +152,7 @@ score that snapshot. P@10 uses the top-10 <i>ranked</i> papers (exploration and 
 random positions below rank 5 and excluded). <b>Base rate</b> is the 👍 rate on uniformly random papers (all of digest 1
 plus {settings.n_random} per later digest), an unbiased estimate of how many papers in the pool I like.
 <b>Lift</b> = late P@10 / base rate. Intervals are 95% percentile bootstrap.</p>
+{pacing}
 <p><b>Caveats.</b> One user and about {n_votes} votes, so intervals are wide. arXiv volume and topics vary by day.
 Votes on one digest can be changed later; the replay uses the final votes.</p>
 {sim}

@@ -227,3 +227,25 @@ This log is kept during the project and is the raw material for `LESSONS.md`. Ad
   - The live site https://bostedanimal.github.io/arxiv-digest/ loads in about 10–14 s on first visit, and votes, "Next day" and the "Why" lines work.
 
 **Lesson:** check hosting terms early. The free tier assumed in the plan had changed since the plan was written.
+
+### 2026-12-07: Catch-up mode (compressing the two weeks)
+
+**Prompt:** *"if i start it now, can it go back two weeks so that i can do it in one go? if not then how can we speed this up? this doesnt need to be a permanent feature i just want to be done with it fast"*
+
+**Decision:** the database already held 10 complete announcement days, 2026-10-30 to 2026-11-13. That is two calendar weeks of arXiv, so nothing new had to be harvested or embedded.
+
+**What the AI built** (small and temporary):
+- `digest catch-up` / `catch_up.bat` marks those 10 days as the experiment.
+- A *Next announcement day* button opens the next day as soon as every paper of the current digest is rated.
+
+**Kept honest:**
+- The test-then-train evaluation is unchanged.
+- The report automatically adds a "Pacing" paragraph whenever digests were rated on fewer calendar days than there are digests. It states the dates, and that day-to-day drift in interests can't be seen.
+- Caveat for the defense: the hyperparameters were tuned (with simulated users) on these same 10 days, and they are also the public demo's days. The real votes are new, but the days are not unseen.
+
+**Checked:**
+- A new web test covers the flow: no button before a digest is fully rated, the days come in order, the block ends after the last day, and the report shows the pacing note.
+- A real run on a copy of the database: all 50 rated, then the button opened digest #2 (Nov 2), already ranked.
+- The real database was left untouched.
+
+**Fixed along the way:** another flaky test. When the model learns the synthetic taste perfectly, every shown paper is liked, AUC is undefined (NaN), and the test treated that as a failure.
