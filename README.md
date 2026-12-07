@@ -4,10 +4,15 @@ A daily digest of new arXiv papers (cs.LG, stat.ML, cs.AI, cs.CL, cs.CV) that **
 from thumbs up / thumbs down**. The ranker is an online Bayesian linear model with **Thompson sampling**,
 so every vote updates it immediately, and part of each digest is spent on *active learning*: papers the
 model is still unsure about. Every digest is logged so the improvement in ranking quality can be
-measured honestly over two weeks of real use.
+measured. I evaluated it on 14 arXiv announcement days, rated back to back in catch-up mode (see below).
 
+- **Repository:** https://github.com/BostedAnimal/arxiv-digest
 - **Live demo:** https://bostedanimal.github.io/arxiv-digest/ (runs entirely in your browser)
-- **Two-week report:** https://bostedanimal.github.io/arxiv-digest/report.html. Over 14 days of arXiv announcements (375 votes), 80% of the model's top 10 were papers I liked, against 20% for random papers (4.0×). Source: [`report/report.html`](report/report.html)
+- **Two-week report:** https://bostedanimal.github.io/arxiv-digest/report.html (source: [`report/report.html`](report/report.html))
+  - 14 announcement days, 375 votes.
+  - Liked in the model's top 10: 63% in days 2–4, 80% in the last 3 days. Random papers on day 1: 20%. That makes the
+    late top 10 4.0× better than random.
+  - A drift check on the random papers showed I rated more generously in the middle stretch; the report accounts for it.
 - **Simulated-user check:** [`report/simulation.html`](report/simulation.html)
 - **Plan and decisions:** [`PLAN.md`](PLAN.md) · **AI usage log:** [`docs/AI_LOG.md`](docs/AI_LOG.md) · **Lessons learned:** [`docs/LESSONS.md`](docs/LESSONS.md)
 
@@ -27,7 +32,7 @@ flowchart LR
 
 1. **Harvest.** Each start fetches new papers through arXiv's OAI-PMH interface (1 request per 3 s).
    arXiv marks revisions with fresh dates, so a paper only counts as new if it was created within 7 days
-   of its record date **and** its arXiv ID is from that month.
+   of its record date **and** its arXiv ID is from the creation month or the month before.
 2. **Features.** The title and abstract are embedded (`BAAI/bge-small-en-v1.5`, ONNX on CPU). A PCA,
    fitted once and then frozen, reduces them to 64 dimensions. Category, venue/code-link and
    liked-author signals are added, for about 80 features in total.
@@ -45,6 +50,8 @@ flowchart LR
 
 ## Install and daily use (Windows)
 
+Needs Python 3.12 or newer.
+
 ```bash
 python -m venv .venv
 ```
@@ -60,24 +67,32 @@ Then **double-click `start_digest.bat`** once a day. It:
 
 Rate every paper, and close the window when you're done.
 
-**Fast track (catch-up mode, temporary).** Double-click **`catch_up.bat`** instead. It serves the latest 10
-already-harvested announcement days (two weeks of arXiv) one after another.
-- When every paper of a digest is rated, a *Next announcement day* button opens the next one, so the whole
-  experiment fits in one sitting: 50 + 9 × 25 = 275 ratings.
+Run the tests with `.venv\Scripts\pytest`.
+
+**Catch-up mode (how the evaluation was actually run).** `catch_up.bat` (`digest catch-up --days N`, default 10)
+serves the latest N already-harvested announcement days one after another.
+- When every paper of a digest is rated, a *Next announcement day* button opens the next one, instead of waiting
+  for the next calendar day.
 - Double-click it again to continue where you stopped.
-- It must start on a database with no digests.
-- The evaluation is unchanged: each digest is still scored by the model frozen before it. The report states
-  that the days were rated back to back.
+- It only starts on a database with no digests.
+- The evaluation is unchanged: each digest is still scored by the model frozen before it. The report states that
+  the days were rated back to back.
+- **What I actually did:**
+  - I rated 10 days with `digest catch-up` (50 + 9 × 25 = 275 ratings).
+  - The report then showed that I had rated more generously in the middle stretch.
+  - So I added 4 more days (Nov 16–19) and rated them more strictly: 100 more ratings, 375 in total.
+  - The command can't extend a block that has already started, so those 4 days were downloaded and added with a
+    one-off script.
 
 | Command | What it does |
 |---|---|
 | `digest start` | harvest → embed → pick today's digest → open the web UI (what the `.bat` runs) |
-| `digest catch-up` | temporary fast track: rate the latest 10 harvested days back to back (what `catch_up.bat` runs) |
+| `digest catch-up` | rate the latest N harvested days back to back (what `catch_up.bat` runs; used for the evaluation) |
 | `digest serve` | only the web UI |
 | `digest status` | papers, harvests, digests, votes |
 | `digest report` | write `report/report.html` (the two-week evaluation) |
 | `digest simulate --users 8 --days 10` | simulated-user experiment → `report/simulation.html` |
-| `digest build-site --publish` | build the static public demo and publish it on GitHub Pages |
+| `digest build-site --with-report --publish` | build the static public demo with the report and publish it on GitHub Pages |
 
 ## Evaluation
 
@@ -95,7 +110,8 @@ already-harvested announcement days (two weeks of arXiv) one after another.
   - a fixed metadata rule;
   - random order.
 - **Simulated users** run before real use. The real pipeline is run against 8 synthetic users on 10 real
-  announcement days. Each user likes papers near 3 hidden "interest centres", about 4.9% of the pool, and
+  announcement days. These are the first 10 of the 14 days I later rated, so the settings were tuned on the same
+  days, though with simulated votes, not mine. Each user likes papers near 3 hidden "interest centres", about 4.9% of the pool, and
   5% of votes are flipped.
 
   | Policy | True P@10, digests 6–10 |
@@ -109,6 +125,18 @@ already-harvested announcement days (two weeks of arXiv) one after another.
     the simulated taste never changes. The report states this openly.
   - The same simulation was used to tune the model: switching PCA whitening off raised late P@10 from 50% to
     62%.
+- **Real use** (14 announcement days, 375 votes; details in the [report](https://bostedanimal.github.io/arxiv-digest/report.html)):
+
+  | | Result |
+  |---|---|
+  | Liked in the top 10, days 2–4 → last 3 days | 63% → **80%** |
+  | Random papers liked: day 1 / days 2–5 / days 6–10 / days 11–14 | 20% / 12% / **60%** / 12% |
+  | Average "separates likes from dislikes" score (AUC), days 2–14 | my model 0.69 · logistic regression 0.69 · topics only 0.70 · simple rule 0.57 |
+
+  - The random papers caught me rating more generously in days 6–10. Days 11–14 were rated strictly again and
+    still reached 80%, so that part of the improvement is the model's.
+  - All linear learners tied, so the choice between Bayesian linear and logistic regression didn't matter at this
+    scale. See [`docs/LESSONS.md`](docs/LESSONS.md).
 
 ## Public demo (GitHub Pages)
 
@@ -121,16 +149,17 @@ already-harvested announcement days (two weeks of arXiv) one after another.
 - Only public arXiv metadata, embeddings and the frozen feature transform are exported. Your real votes never are.
 
 ```bash
-digest build-site --publish
+digest build-site --with-report --publish
 ```
 
 - Without `--publish` it only builds `site/`. Preview it with `python -m http.server 8770 --directory site`.
-- Add `--with-report` once the two-week report exists.
+- `--with-report` adds the two-week report. Without it, only the simulation report is included.
 - `--publish` force-pushes `site/` to the `gh-pages` branch. GitHub Pages serves that branch.
 
 **Server version.** `arxiv_digest/web/demo.py` serves the same demo from a Python server
 (`uvicorn arxiv_digest.web.demo:create_demo_app --factory`).
-- `digest deploy-space <hf-user>/<space>` packages it as a Hugging Face Docker Space.
+- `digest deploy-space <hf-user>/<space>` packages it as a Hugging Face Docker Space. Install the extra first:
+  `pip install -e ".[deploy]"`.
 - Since 2026, Hugging Face requires a paid plan for Docker Spaces, which is why the public demo is static.
 
 ## Project layout

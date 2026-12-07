@@ -2,6 +2,17 @@
 
 **Goal:** a daily digest of new arXiv papers, ranked for one user, that learns from 👍/👎 by online learning with active exploration. After **two weeks of real use** it produces a report showing how ranking quality changed.
 
+> **Status: built and evaluated.** This is the original plan, corrected where facts were wrong. What changed while
+> doing it:
+> - **Public demo:** a static GitHub Pages site that runs the Python code in the browser (Pyodide), instead of a
+>   Hugging Face Space. Hugging Face Docker Spaces had become paid.
+> - **Real use:** 14 arXiv announcement days (Oct 30 – Nov 19) rated back to back in catch-up mode, 375 votes,
+>   instead of one digest per day for two weeks. The last 4 days were added after the report showed that I had
+>   rated more generously in the middle stretch.
+> - **Results:** liked in the top 10 went from 63% (days 2–4) to 80% (last 3 days), against 20% for random papers.
+>   See the [report](https://bostedanimal.github.io/arxiv-digest/report.html) and [`docs/LESSONS.md`](docs/LESSONS.md).
+> - **No separate DEFENSE.md:** the oral-defense notes are section 12 below.
+
 **Deliverables:**
 - a public Git repo;
 - a deployed URL: **https://bostedanimal.github.io/arxiv-digest/** (static GitHub Pages demo, see the update in 11);
@@ -10,8 +21,8 @@
 - *preferred:* a 3-minute demo video;
 - an analysis component defended orally: **the Thompson-sampling learner** (see 12).
 
-**Timeline:** about 2–3 days of building, then 14 days of real use, then the report.
-arXiv makes no announcements on Friday or Saturday nights, so 14 calendar days give **about 10 announcement days**. That means about 10 digests: day 1 has 50 papers and the others 25 each, for roughly 275 labels if every digest is fully rated.
+**Timeline (planned):** about 2–3 days of building, then 14 days of real use, then the report.
+arXiv makes no announcements on Friday or Saturday nights, so 14 calendar days give **about 10 announcement days**. That means about 10 digests: day 1 has 50 papers and the others 25 each, for roughly 275 labels if every digest is fully rated. *(Done instead: 14 announcement days, 375 labels, rated in catch-up mode.)*
 
 ---
 
@@ -34,13 +45,13 @@ arXiv makes no announcements on Friday or Saturday nights, so 14 calendar days g
                          └──▶ eval: prequential metrics, baseline replay, report
 ```
 
-**Stack:** Python 3.13, FastAPI with Jinja2 and HTMX (server-rendered, no JS build step), SQLite, sentence-transformers for embeddings, numpy for the model, and matplotlib/Plotly for the report. The CLI uses Typer.
+**Stack:** Python 3.12+, FastAPI with Jinja2 and HTMX (server-rendered, no JS build step), SQLite, fastembed (ONNX) for embeddings, numpy for the model, and hand-written SVG charts for the report. The CLI uses Typer.
 
 ## 2. Data ingestion
 
 | Source | Used for | Details |
 |---|---|---|
-| **OAI-PMH** (`export.arxiv.org/oai2`) | Harvesting new papers | `ListRecords`, `metadataPrefix=arXiv`, sets `cs` and `stat`, `from=<last successful harvest>`. Handles `resumptionToken` paging and `503 Retry-After`. **The OAI datestamp also changes when a paper is revised**, so only new (version 1) papers are kept, meaning those whose `<created>` date is close to the datestamp. Records are then filtered to the chosen categories, including cross-lists. |
+| **OAI-PMH** (`oaipmh.arxiv.org/oai`) | Harvesting new papers | `ListRecords`, `metadataPrefix=arXiv`, sets `cs` and `stat`, `from=<last successful harvest>`. Handles `resumptionToken` paging and `503 Retry-After`. **The OAI datestamp also changes when a paper is revised**, so only new papers are kept: created at most 7 days before the datestamp, with an arXiv ID from the creation month or the month before. Records are then filtered to the chosen categories, including cross-lists. |
 | **arXiv API** (`export.arxiv.org/api/query`) | Fallback and lookups | It fills in missing metadata for individual IDs (`id_list=`), and is a fallback for "latest submissions" (`sortBy=submittedDate`) if OAI is late. |
 
 - **Announcement day:** each new paper is assigned to the arXiv announcement day it appeared on, taken from its OAI datestamp. Digests are built **per announcement day** (see 5b).
@@ -59,14 +70,14 @@ arXiv makes no announcements on Friday or Saturday nights, so 14 calendar days g
   - a code link (GitHub and similar);
   - the number of cross-listed categories;
   - the number of authors (log-scaled).
-- These are concatenated into a single vector `x` of about 75 dimensions.
+- These are concatenated into a single vector `x` of 80 dimensions, including a bias term.
 
 ## 4. Ranking and learning
 
 **Model: Bayesian linear regression on `x`, with Thompson sampling. This is linear Thompson sampling, a contextual bandit.**
 - Labels are 👍 = +1 and 👎 = −1. Unrated items are not used in training.
 - The posterior is `N(μ, Σ)`. Each update is a closed-form, exact rank-1 update after every vote, so learning is truly online and cheap.
-- **Prior:** `μ₀ = 0` with a wide variance. The system starts with no assumptions: no seed papers, no popularity prior.
+- **Prior:** `μ₀ = 0` with variance 0.05 (tuned with the simulated users). The system starts with no assumptions: no seed papers, no popularity prior.
 - **Active learning:** sampling `w ~ N(μ, Σ)` sends exploration toward papers whose score is still uncertain. These are the papers where a label teaches the model the most.
 
 **Digest 1 (cold start): 50 papers, drawn uniformly at random** from that announcement day's pool.
@@ -89,7 +100,7 @@ arXiv makes no announcements on Friday or Saturday nights, so 14 calendar days g
 - `/`: the current digest, with its announcement date shown at the top. Each card shows the title, authors, categories, a collapsible abstract, links to the abstract and PDF, and **👍 / 👎** buttons. Votes are sent with HTMX, the model updates immediately, and a vote can be undone.
 - A status line shows how many announcement days are still waiting in the backlog.
 - `/history`: past digests and the user's ratings.
-- `/settings`: followed categories and the digest size.
+- `/about`: the fixed settings (categories, digest size, model), read-only so they can't change mid-experiment.
 - `/stats`: live learning curves, a quick version of the final report.
 - Clicks on abstract or PDF links are logged as *implicit* signals for analysis only. They are not used for training.
 
@@ -112,7 +123,7 @@ arXiv makes no announcements on Friday or Saturday nights, so 14 calendar days g
 - The backlog shrinks again on days with no new announcements. Starts on Saturday and Sunday still serve backlog days.
 - The model learns in strict chronological order, so the day-by-day evaluation stays valid.
 
-**When to start it:** arXiv announces at 20:00 US Eastern, which is 02:00 in Budapest, so any time in the morning works.
+**When to start it:** arXiv announces at 20:00 US Eastern, which is 02:00 Central European Time, so any time in the morning works.
 
 ## 6. Logging schema (SQLite)
 
@@ -146,72 +157,77 @@ A model snapshot is frozen **before** each digest is built. Every metric below i
 
 **Label-efficiency curve:** the metrics plotted against the cumulative number of labels, not only against the digest number.
 
-**Honest caveats in the report:** labels exist only for papers that were shown, so the comparisons are biased toward our policy. The random items and inverse-propensity weighting partly correct this. The sample is small (about 275 labels) and comes from one user, so the report gives bootstrap confidence intervals.
+**Honest caveats in the report:** labels exist only for papers that were shown, so the comparisons are biased toward our policy. The random items and inverse-propensity weighting partly correct this. The sample is small (375 labels in the end) and comes from one user, so the report gives bootstrap confidence intervals.
 
 **Output:** `digest report` writes `report/report.html`, a single file with charts, tables and a short written analysis.
 
 ## 8. Project layout
 
+As built:
+
 ```
 arxiv_digest/
-  config.py          settings (categories, N, day-1 size, slot mix, paths)
-  db.py              SQLite schema and queries
-  ingest/oai.py      OAI-PMH harvester (resumption tokens, throttling, v1 filter, announce_date)
-  ingest/api.py      arXiv API client (id_list lookups, latest-submissions fallback)
-  features/embed.py  embedding, PCA and feature vector construction
-  rank/model.py      Bayesian linear model (update, sample, snapshot)
-  rank/digest.py     next-day selection, day-1 random digest, slot allocation
-  web/app.py         FastAPI routes; templates/ and static/
-  eval/metrics.py    P@k, nDCG, AUC, lift, bootstrap
-  eval/replay.py     baseline replay over the logs
-  eval/report.py     HTML report generator
-  demo/              demo mode: per-visitor in-memory models, "next day" button, /report
-  cli.py             start | harvest | build | serve | report | replay | export-demo
-start_digest.bat     double-click launcher (runs `digest start`)
-deploy/space/        Dockerfile + README header for the Hugging Face Space
-docs/AI_LOG.md       running log: tools, key prompts, what had to be fixed by hand
-docs/LESSONS.md      final experiences and lessons learned (written from AI_LOG)
-docs/DEFENSE.md      1-minute cheat sheet for the oral question
-tests/               unit tests (parser fixtures, model math, metrics, backlog ordering) and a simulated-user test
-data/                local SQLite DB and logs; git-ignored, never pushed
+  config.py              settings (categories, digest sizes, slot mix, model, paths)
+  db.py                  SQLite schema and queries
+  ingest/oai.py          OAI-PMH harvester (resumption tokens, throttling, new-paper rule, announce_date)
+  ingest/api.py          arXiv API client (id_list lookups, latest-submissions fallback)
+  ingest/http.py         polite HTTP (1 request per 3 s, retries, 503 Retry-After)
+  features/embed.py      text embeddings (fastembed)
+  features/transform.py  frozen PCA and the feature vector
+  rank/model.py          Bayesian linear model (update, sample)
+  rank/digest.py         backlog, day-1 random digest, slot allocation, catch-up mode
+  rank/explain.py        "why this paper?"
+  web/app.py             local FastAPI + HTMX app; templates/
+  web/demo_core.py       public demo logic (shared by the browser and server versions)
+  web/static_demo.py     in-browser demo entry points (Pyodide); web/site/index.html
+  web/demo.py            server version of the demo
+  eval/                  metrics, test-then-train, replay, simulated users, SVG charts, reports
+  deploy.py              demo export, static site build + GitHub Pages publish, HF Space packaging
+  cli.py                 start | catch-up | harvest | embed | next | serve | status | show | vote |
+                         report | simulate | build-site | export-demo | deploy-space
+start_digest.bat         daily launcher (runs `digest start`)
+catch_up.bat             catch-up launcher (runs `digest catch-up`)
+docs/AI_LOG.md           tools, key prompts, decisions, what had to be corrected
+docs/LESSONS.md          lessons learned
+report/                  report.html (real use) and simulation.html
+tests/                   unit, web, evaluation and demo tests
+data/                    local SQLite DB with the votes; git-ignored, never pushed
 ```
 
-**Simulated-user test:** before the real two weeks start, a synthetic user (a hidden "true" preference vector, with a base rate of about 4 %) runs through the pipeline for 10 simulated digests, including a skipped day. This checks that the metrics really do improve, that the backlog order is correct, and that the evaluation code works before any real labels are spent.
+**Simulated-user test:** before the real two weeks start, 8 synthetic users (each likes papers near 3 hidden "interest centres", about 4.9 % of the pool, with 5 % noisy votes) run through the real pipeline for 10 digests on real announcement days. This checks that the metrics really do improve, that the backlog order is correct, and that the evaluation code works before any real labels are spent.
 
 ## 9. Milestones
 
-| # | Milestone | Done when |
-|---|---|---|
-| M1 | Skeleton, config, DB schema | `digest --help` works and the DB is created |
-| M2 | OAI-PMH harvester and API client | the last 3 announcement days are harvested, with the v1 filter and `announce_date` verified |
-| M3 | Embeddings and features | all harvested papers are embedded, the PCA is fitted and the features are cached |
-| M4 | Model and digest builder | digest 1 is 50 random papers; later digests have all three slot types logged; the backlog serves the oldest day first, one per calendar day |
-| M5 | Web UI, feedback and `digest start` | double-clicking the launcher harvests, opens the right digest in the browser, and votes update the model live with undo |
-| M6 | Metrics, replay, report, and simulated-user check | the simulated user shows rising AUC and P@10 in the report |
-| M7 | Repo and first deployment | public GitHub repo with README; the HF Space is live in demo mode on the first harvested days |
-| M8 | **14 days of real use** | about 10 digests, each rated fully, with AI_LOG.md kept up to date along the way |
-| M9 | Final report and redeploy | `report.html` with learning curves, baselines and caveats; the Space is updated with all days and the report |
-| M10 | Docs and defense | README, LESSONS.md and DEFENSE.md are final, and the posterior-shrinkage figure is in the report |
-| M11 | *(Preferred)* demo video | a 3-minute video, linked from the README |
+| # | Milestone | Done when | Status |
+|---|---|---|---|
+| M1 | Skeleton, config, DB schema | `digest --help` works and the DB is created | done |
+| M2 | OAI-PMH harvester and API client | the last 3 announcement days are harvested, with the new-paper rule and `announce_date` verified | done |
+| M3 | Embeddings and features | all harvested papers are embedded, the PCA is fitted and the features are cached | done |
+| M4 | Model and digest builder | digest 1 is 50 random papers; later digests have all three slot types logged; the backlog serves the oldest day first, one per calendar day | done |
+| M5 | Web UI, feedback and `digest start` | double-clicking the launcher harvests, opens the right digest in the browser, and votes update the model live with undo | done |
+| M6 | Metrics, replay, report, and simulated-user check | the simulated user shows rising AUC and P@10 in the report | done |
+| M7 | Repo and first deployment | public GitHub repo with README; the public demo is live | done (GitHub Pages instead of an HF Space) |
+| M8 | **14 days of real use** | about 10 digests, each rated fully | done: 14 announcement days in catch-up mode, 375 votes |
+| M9 | Final report and redeploy | `report.html` with learning curves, baselines and caveats; the demo includes the report | done |
+| M10 | Docs and defense | README and LESSONS.md are final, and the uncertainty figure is in the report | done (defense notes in section 12) |
+| M11 | *(Preferred)* demo video | a 3-minute video, linked from the README | not done |
 
 ## 10. Decisions (confirmed)
 
 | Topic | Choice | Consequence |
 |---|---|---|
-| Delivery | **Hybrid: local app for real use, and a public HF Space demo** | Your ratings and model stay on the laptop. The public URL runs the same app in demo mode (see 11). Email is not used. |
-| Defended component | **Thompson-sampling learner** | DEFENSE.md, a posterior-shrinkage figure, and the greedy-vs-Thompson replay comparison (see 12). |
+| Delivery | **Hybrid: local app for real use, and a public demo** (GitHub Pages; originally an HF Space) | Your ratings and model stay on the laptop. The public URL runs the same ranking code in demo mode (see 11). Email is not used. |
+| Defended component | **Thompson-sampling learner** | The uncertainty figure and the greedy-vs-Thompson replay comparison in the report, with the notes in section 12. |
 | Running | **Manual start only** (`start_digest.bat` / `digest start`) | No scheduled task or startup entry. Each start harvests whatever is missing. |
 | Missed days | **One announcement day per calendar day, oldest first** | Missed days become a backlog that is worked off in order. Starting twice on the same day reopens the same digest. |
 | Cold start | **Digest 1 = 50 uniformly random papers** | No seed papers and no popularity prior. Digest 1 is a clean, unbiased baseline. |
 | Categories | **cs.LG, stat.ML, cs.AI, cs.CL, cs.CV** | Harvests OAI sets `cs` and `stat`, then filters by category. After de-duplicating cross-lists, expect **about 1,000–1,500 new papers per announcement day**. |
 | Learner | **Linear Thompson sampling** | Greedy online logistic regression stays in as a replay baseline. |
 
-**Nothing is needed from you before the real-use run.** Just double-click the launcher once a day and rate the whole digest.
-
 ## 11. Deliverables and deployment
 
 **Public Git repo (GitHub)**
-- It contains the code, tests, `deploy/`, `docs/` and the final `report.html`.
+- It contains the code, tests, `docs/` and the final `report.html`.
 - `data/` (your local DB with ratings) is git-ignored.
 - Your ratings become public only through what you deliberately export (see the next part).
 - Creating the GitHub repo and pushing to it happen only after you confirm.
@@ -222,16 +238,15 @@ data/                local SQLite DB and logs; git-ignored, never pushed
 > server. The Docker Space packaging below still works on a paid plan.
 
 **Deployed URL (original plan): a Hugging Face Space (Docker SDK, free CPU)**
-- **It runs the same FastAPI app with `DEMO_MODE=1`** on a bundled `demo.sqlite` made by `digest export-demo`. The export contains:
+- **It runs the server version of the demo** (`arxiv_digest/web/demo.py`) on a bundled `demo.sqlite` made by `digest export-demo`. The export contains:
   - the papers and precomputed embeddings from the real-use announcement days (arXiv metadata is CC0);
   - the fitted PCA;
-  - *(optional, your choice at export time)* your anonymised rating log, so the Space can show the real learning curves.
-- **Visitors get their own fresh model, kept in memory per browser cookie.** They see digest 1 (50 random papers), vote, press "next day", and watch the ranking adapt. A reset button starts over.
+- **Visitors get their own fresh model, kept in memory under a private link** (a token in the URL, which also works inside an iframe). They see digest 1 (50 random papers), vote, press "next day", and watch the ranking adapt. A reset button starts over.
   - Visitor votes never touch your real model and are not saved.
 - `/report` serves the final two-week report.
 - **Light image:** the embeddings are precomputed, so the Space needs no PyTorch or embedding model. It starts fast and stays far below the free tier's limits.
 - **Free Spaces go to sleep after about 48 hours without visits.** The first visit then takes about 30–60 s to wake it up. The README says so.
-- **Deployment:** `deploy/space/` holds the Dockerfile and the Space README front-matter. `scripts/deploy_space.ps1` pushes to the Space's git remote. It needs your HF token, which you enter yourself and is never stored in the repo.
+- **Deployment:** `digest deploy-space <user>/<space>` writes the Dockerfile and Space README into `deploy/space/build` (git-ignored) and uploads them. It needs your HF token, which you enter yourself with `hf auth login` and is never stored in the repo.
 
 **README.md**
 - what it does and the live demo link;
@@ -257,7 +272,7 @@ data/                local SQLite DB and logs; git-ignored, never pushed
 
 ## 12. Oral defense: the Thompson-sampling learner
 
-**The 1-minute answer you should be able to give** (DEFENSE.md expands on it):
+**The 1-minute answer you should be able to give:**
 1. **The model:**
    - Each paper is a feature vector `x`: the embedding, categories and metadata.
    - The score is `wᵀx`.
@@ -275,10 +290,11 @@ data/                local SQLite DB and logs; git-ignored, never pushed
    - posterior uncertainty (`trace Σ`) per digest falling over time;
    - the 👍 rate on explore slots;
    - replay of greedy logistic regression vs. Thompson sampling on the same logs.
+   - *(Result: uncertainty fell from 4.00 to 1.86; exploration picks were liked 46% of the time, against 72% for top picks and 31% for random; the replay showed my model and logistic regression tied.)*
 
-**Likely follow-up questions, prepared in DEFENSE.md:**
+**Likely follow-up questions:**
 - Why a linear model rather than a neural net? There are few labels, exact updates and interpretable weights.
-- Why the PCA to 64 dimensions? It reduces the number of parameters to learn from about 275 labels.
+- Why the PCA to 64 dimensions? It reduces the number of parameters to learn from a few hundred labels.
 - How is this different from uncertainty sampling or ε-greedy?
 - Why does treating ±1 labels as regression targets work well enough?
 - What does the prior variance control?

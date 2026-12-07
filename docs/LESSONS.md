@@ -32,12 +32,14 @@ useful part of the evaluation.
 |---|---|---|
 | 2–5 | 12% | 57% |
 | 6–10 | **60%** | **82%** |
-| 11–14 (after deciding to be stricter) | 12% | 74% |
+| 11–14 (added after seeing the drift, rated more strictly) | 12% | 74% |
 
 - In the middle stretch I liked everything more. Rating 25 papers per digest back to back made me tired and
   generous. Without the random papers I would have reported 82% and credited the model for my mood.
-- Being strict again in days 11–14 brought the random papers back to my day-1 level (about 20%). The top picks
-  stayed at 74–80%, so that part of the improvement really is the model's.
+- I only noticed this when the report came out after the first 10 days. So I added 4 more days (11–14) and rated
+  them more strictly. That brought the random papers back down to 12%, close to day 1's 20%. The model still did
+  well: 74% of all its top picks and 80% of its top 10 (days 12–14) were papers I liked. So that part of the
+  improvement really is the model's.
 - My lesson: you can't measure a recommender with only the recommended items. You need a control group that the
   model doesn't choose, even in a one-person experiment.
 - Second lesson: one digest per day, as originally planned, would probably have avoided the fatigue. Rating
@@ -54,6 +56,9 @@ useful part of the evaluation.
   well as the full feature set. The text embeddings carry most of the signal.
 
 ## 4. Working with an AI coding assistant
+
+I used Claude Code (model Claude Opus 5.5) for planning, code, tests, review and deployment. The key prompts and
+corrections are in [`AI_LOG.md`](AI_LOG.md).
 
 - It built most of the code fast, but **its claims had to be checked against the data**. Twice it over-claimed: a
   chart subtitle the numbers didn't support, and a time saving that wasn't real. Both were caught by looking at the
