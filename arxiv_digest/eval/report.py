@@ -53,19 +53,23 @@ def render_report(conn: sqlite3.Connection, settings: Settings, simulation_link:
         return page("Ranking report", "<h1>Ranking report</h1><p>No digests yet - nothing to report.</p>")
     rp = replay(conn, settings, load_transform(conn))
 
-    random_labels = [l for d in m for l in d["random_labels"]]
-    base = bootstrap_ci(np.array(random_labels), up_rate)
     ranked = [d for d in m if d["kind"] == "ranked"]
     early, late = ranked[:3], ranked[-3:]
     early_top = [l for d in early for l in d["top10_labels"]]
     late_top = [l for d in late for l in d["top10_labels"]]
     early_p10 = bootstrap_ci(np.array(early_top), up_rate)
     late_p10 = bootstrap_ci(np.array(late_top), up_rate)
-    drift, drifted = _drift_section(m)
-    # With a drifting standard, compare like with like: the first ranked digests against the cold start.
-    lift = lift_ci(early_top, m[0]["random_labels"]) if drifted else lift_ci(late_top, random_labels)
-    lift_label = (f"lift: digests {early[0]['digest_no']}–{early[-1]['digest_no']} vs. random digest 1" if drifted
-                  else "lift over random") if early else "lift over random"
+    drift, any_drift, late_drift = _drift_section(m)
+    # If my standard drifted anywhere, the pooled random slots mix standards: use the cold-start digest's
+    # 50 random papers as the base rate instead. If it drifted at the end, the late numbers are an upper
+    # bound, and the lift compares the first ranked digests (same standard as the cold start) instead.
+    random_labels = m[0]["random_labels"] if any_drift else [l for d in m for l in d["random_labels"]]
+    base = bootstrap_ci(np.array(random_labels), up_rate)
+    base_label = "base rate (cold-start digest, random)" if any_drift else "base rate (random papers liked)"
+    lift_top, lift_span = (early_top, early) if late_drift else (late_top, late)
+    lift = lift_ci(lift_top, random_labels)
+    lift_label = (f"lift: digests {lift_span[0]['digest_no']}–{lift_span[-1]['digest_no']} vs. random"
+                  if lift_span else "lift over random")
     n_votes = sum(d["rated"] for d in m)
     n_up = sum(d["ups"] for d in m)
     first, last = m[0], m[-1]
@@ -83,9 +87,9 @@ def render_report(conn: sqlite3.Connection, settings: Settings, simulation_link:
     tiles = "".join([
         _tile(str(len(m)), "digests", f"{first['announce_date']} → {last['announce_date']}"),
         _tile(str(n_votes), "votes", f"{n_up} 👍 · {n_votes - n_up} 👎"),
-        _tile(_pct(base[0], 1), "base rate (random papers liked)", f"95% CI {_pct(base[1], 1)}–{_pct(base[2], 1)}, n={len(random_labels)}"),
+        _tile(_pct(base[0], 1), base_label, f"95% CI {_pct(base[1], 1)}–{_pct(base[2], 1)}, n={len(random_labels)}"),
         *([_tile(_pct(early_p10[0]), f"P@10, first {len(early)} ranked digests", ci_sub(early_p10))] if early else []),
-        _tile(_pct(late_p10[0]), f"P@10, last {len(late)} digests", ci_sub(late_p10) + (" · upper bound (rater drift)" if drifted else "")),
+        _tile(_pct(late_p10[0]), f"P@10, last {len(late)} digests", ci_sub(late_p10) + (" · upper bound (rater drift)" if late_drift else "")),
         _tile("–" if math.isnan(lift[0]) else f"{lift[0]:.1f}×", lift_label,
               "" if math.isnan(lift[1]) else f"95% CI {lift[1]:.1f}×–{lift[2]:.1f}×"),
     ])
@@ -163,8 +167,9 @@ user whose every label is known.</div>
 score that snapshot. P@10 uses the top-10 <i>ranked</i> papers (exploration and random picks are mixed in at
 random positions below rank 5 and excluded). <b>Base rate</b> is the 👍 rate on uniformly random papers (all of digest 1
 plus {settings.n_random} per later digest), an unbiased estimate of how many papers in the pool I like.
-<b>Lift</b> = late P@10 / base rate, or, if the rater-drift check finds a looser standard, early ranked P@10 /
-the cold-start digest's 👍 rate (rated with the same standard). Intervals are 95% percentile bootstrap.</p>
+If the rater-drift check finds a looser standard anywhere, the base rate is taken from the cold-start digest
+alone, so it is not mixed with the looser stretch. <b>Lift</b> = late P@10 / base rate, or early ranked P@10 / base rate
+if the standard was looser at the end. Intervals are 95% percentile bootstrap.</p>
 {pacing}
 <p><b>Caveats.</b> One user and about {n_votes} votes, so intervals are wide. arXiv volume and topics vary by day.
 Votes on one digest can be changed later; the replay uses the final votes. AUC needs both 👍 and 👎 among a
@@ -174,35 +179,51 @@ digest's rated papers, so it is unreliable in digests where nearly every shown p
     return page("arXiv digest ranking report", body, "Two-week evaluation of an online-learned arXiv paper ranker")
 
 
-def _drift_section(m: list[dict]) -> tuple[str, bool]:
+def _drift_section(m: list[dict]) -> tuple[str, bool, bool]:
     """Did my rating standard change? Uniformly random papers don't get better as the model learns,
-    so a rising 👍 rate on them means a looser standard (or friendlier days), not a better ranker."""
+    so a rising 👍 rate on them means a looser standard (or friendlier days), not a better ranker.
+
+    The ranked digests are split into up to three consecutive stretches, each compared with the cold-start
+    digest. Returns (html, drifted anywhere, drifted in the last stretch)."""
     later = m[1:]
     if not later:
-        return "", False
-    half = (len(later) + 1) // 2
-    groups = [(f"digest {m[0]['digest_no']} (all random)", m[0]["random_labels"]),
-              (f"random slots, digests {later[0]['digest_no']}–{later[half - 1]['digest_no']}",
-               [l for d in later[:half] for l in d["random_labels"]])]
-    if later[half:]:
-        groups.append((f"random slots, digests {later[half]['digest_no']}–{later[-1]['digest_no']}",
-                       [l for d in later[half:] for l in d["random_labels"]]))
-    rows = "".join(
-        f"<tr><td>{name}</td><td>{sum(l == 1 for l in labels)} of {len(labels)}</td>"
-        f"<td>{_ci(bootstrap_ci(np.array(labels), up_rate)) if labels else '–'}</td></tr>" for name, labels in groups)
-    first, last = groups[0][1], groups[-1][1]
-    rose = bool(last) and bootstrap_ci(np.array(last), up_rate)[1] > up_rate(first)
-    verdict = ("<b>It rose.</b> The 👍 rate on random papers in the last digests is clearly above the cold-start "
-               "rate, so part of the late precision@10 reflects me liking more papers overall (fatigue or a looser "
-               "standard late in the session, or days that suited me), not only the model. The fair model comparison "
-               "is therefore early ranked digests vs. the cold start, which were rated with the same standard; "
-               "the late numbers are an upper bound." if rose else
-               "No clear change: the 👍 rate on random papers stayed within its uncertainty, so the rise in "
-               "precision@10 can be credited to the model.")
+        return "", False, False
+    n_blocks = min(3, len(later))
+    bounds = [round(i * len(later) / n_blocks) for i in range(n_blocks + 1)]
+    blocks = [later[a:b] for a, b in zip(bounds, bounds[1:])]
+    cold = m[0]["random_labels"]
+    rows, drifted, spans = [f"<tr><td>digest {m[0]['digest_no']} (cold start, all random)</td>"
+                            f"<td>{sum(l == 1 for l in cold)} of {len(cold)}</td>"
+                            f"<td>{_ci(bootstrap_ci(np.array(cold), up_rate))}</td><td></td></tr>"], [], []
+    for b in blocks:
+        labels = [l for d in b for l in d["random_labels"]]
+        ci = bootstrap_ci(np.array(labels), up_rate) if labels else None
+        rose = bool(labels) and ci[1] > up_rate(cold)
+        span = f"{b[0]['digest_no']}–{b[-1]['digest_no']}" if len(b) > 1 else f"{b[0]['digest_no']}"
+        drifted.append(rose)
+        spans.append(span)
+        rows.append(f"<tr><td>random slots, digests {span}</td><td>{sum(l == 1 for l in labels)} of {len(labels)}</td>"
+                    f"<td>{_ci(ci) if ci else '–'}</td><td>{'<b>looser</b>' if rose else 'same'}</td></tr>")
+    rows = "".join(rows)
+    loose = [s for s, d in zip(spans, drifted) if d]
+    if not loose:
+        verdict = ("No clear change: in every stretch the 👍 rate on random papers stayed within its uncertainty of "
+                   "the cold-start rate, so the rise in precision@10 can be credited to the model.")
+    elif drifted[-1]:
+        verdict = (f"<b>Looser in digests {', '.join(loose)}.</b> There the 👍 rate on random papers is clearly above "
+                   "the cold-start rate, so part of the precision@10 in that stretch reflects me liking more papers "
+                   "overall (fatigue or a looser standard, or days that suited me), not only the model. That includes "
+                   "the last digests, so the late numbers are an upper bound; the lift compares the first ranked "
+                   "digests with the cold start instead.")
+    else:
+        verdict = (f"<b>Looser in digests {', '.join(loose)} only.</b> There the 👍 rate on random papers is clearly "
+                   "above the cold-start rate, so precision@10 in that stretch overstates the model. In the last "
+                   f"stretch (digests {spans[-1]}) the rate is back at the cold-start level, so the late precision@10 "
+                   "is credited to the model, and the base rate comes from the cold-start digest alone.")
     return f"""<h2>Did my rating standard drift?</h2>
 <p>Uniformly random papers do not get better as the model learns, so their 👍 rate is a check on me, the rater.</p>
-<table><tr><th>Random papers</th><th>👍</th><th>👍 rate [95% CI]</th></tr>{rows}</table>
-<div class="note">{verdict}</div>""", rose
+<table><tr><th>Random papers</th><th>👍</th><th>👍 rate [95% CI]</th><th>vs. cold start</th></tr>{rows}</table>
+<div class="note">{verdict}</div>""", bool(loose), drifted[-1]
 
 
 # --- simulation report ------------------------------------------------------------------

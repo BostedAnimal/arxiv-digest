@@ -85,3 +85,17 @@ def test_simulation_runs_all_policies(setup):
         assert all(r["logged_p10"] == r["true_p10"] for r in rs)
     # the source database is never modified by a simulation
     assert conn.execute("SELECT COUNT(*) FROM digests").fetchone()[0] == 0
+
+
+def test_drift_check_flags_only_the_loose_stretch():
+    from arxiv_digest.eval.report import _drift_section
+
+    cold = [1] * 10 + [-1] * 40                                   # 20% liked at the cold start
+    m = [{"digest_no": 1, "random_labels": cold}] + [
+        {"digest_no": n, "random_labels": [1, 1] if 6 <= n <= 9 else [-1, -1]} for n in range(2, 14)]
+    html, any_drift, late_drift = _drift_section(m)
+    assert any_drift and not late_drift and "Looser in digests 6–9 only" in html
+    m_end = m[:1] + [{"digest_no": n, "random_labels": [1, 1] if n >= 10 else [-1, -1]} for n in range(2, 14)]
+    assert _drift_section(m_end)[1:] == (True, True)
+    m_same = m[:1] + [{"digest_no": n, "random_labels": [1, -1, -1, -1, -1]} for n in range(2, 14)]
+    assert _drift_section(m_same)[1:] == (False, False)
