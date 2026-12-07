@@ -56,26 +56,37 @@ def render_report(conn: sqlite3.Connection, settings: Settings, simulation_link:
     random_labels = [l for d in m for l in d["random_labels"]]
     base = bootstrap_ci(np.array(random_labels), up_rate)
     ranked = [d for d in m if d["kind"] == "ranked"]
-    late = ranked[-3:]
+    early, late = ranked[:3], ranked[-3:]
+    early_top = [l for d in early for l in d["top10_labels"]]
     late_top = [l for d in late for l in d["top10_labels"]]
+    early_p10 = bootstrap_ci(np.array(early_top), up_rate)
     late_p10 = bootstrap_ci(np.array(late_top), up_rate)
-    lift = lift_ci(late_top, random_labels)
+    drift, drifted = _drift_section(m)
+    # With a drifting standard, compare like with like: the first ranked digests against the cold start.
+    lift = lift_ci(early_top, m[0]["random_labels"]) if drifted else lift_ci(late_top, random_labels)
+    lift_label = (f"lift: digests {early[0]['digest_no']}–{early[-1]['digest_no']} vs. random digest 1" if drifted
+                  else "lift over random") if early else "lift over random"
     n_votes = sum(d["rated"] for d in m)
     n_up = sum(d["ups"] for d in m)
     first, last = m[0], m[-1]
     rated_on = sorted({d["opened_on"] for d in m})
     pacing = (f"<p><b>Pacing.</b> These {len(m)} announcement days were rated back to back in catch-up mode, on "
-              f"{len(rated_on)} calendar day{'s' if len(rated_on) > 1 else ''} ({', '.join(rated_on)}), not one digest per day as they "
-              f"were announced. The evaluation is unaffected: each digest is still scored by the model snapshot frozen "
-              f"before it. What it cannot show is how my interests drift from day to day.</p>"
+              f"{len(rated_on)} calendar day{'s' if len(rated_on) > 1 else ''}, not one digest per day as they "
+              f"were announced. Test-then-train still holds: each digest is scored by the model snapshot frozen "
+              f"before it. But it cannot show how my interests drift from day to day, and rating many digests in one "
+              f"sitting can loosen the rating standard, which the drift check above tests.</p>"
               ) if len(rated_on) < len(m) else ""
+
+    def ci_sub(t):
+        return f"95% CI {_pct(t[1])}–{_pct(t[2])}"
 
     tiles = "".join([
         _tile(str(len(m)), "digests", f"{first['announce_date']} → {last['announce_date']}"),
         _tile(str(n_votes), "votes", f"{n_up} 👍 · {n_votes - n_up} 👎"),
         _tile(_pct(base[0], 1), "base rate (random papers liked)", f"95% CI {_pct(base[1], 1)}–{_pct(base[2], 1)}, n={len(random_labels)}"),
-        _tile(_pct(late_p10[0]), f"P@10, last {len(late)} digests", f"95% CI {_pct(late_p10[1])}–{_pct(late_p10[2])}"),
-        _tile("–" if math.isnan(lift[0]) else f"{lift[0]:.1f}×", "lift over random",
+        *([_tile(_pct(early_p10[0]), f"P@10, first {len(early)} ranked digests", ci_sub(early_p10))] if early else []),
+        _tile(_pct(late_p10[0]), f"P@10, last {len(late)} digests", ci_sub(late_p10) + (" · upper bound (rater drift)" if drifted else "")),
+        _tile("–" if math.isnan(lift[0]) else f"{lift[0]:.1f}×", lift_label,
               "" if math.isnan(lift[1]) else f"95% CI {lift[1]:.1f}×–{lift[2]:.1f}×"),
     ])
 
@@ -144,6 +155,7 @@ user whose every label is known.</div>
 {c_trace}
 {c_slots}
 {c_eff}
+{drift}
 <h2>Per digest</h2>
 {table}
 <h2>Method</h2>
@@ -151,13 +163,46 @@ user whose every label is known.</div>
 score that snapshot. P@10 uses the top-10 <i>ranked</i> papers (exploration and random picks are mixed in at
 random positions below rank 5 and excluded). <b>Base rate</b> is the 👍 rate on uniformly random papers (all of digest 1
 plus {settings.n_random} per later digest), an unbiased estimate of how many papers in the pool I like.
-<b>Lift</b> = late P@10 / base rate. Intervals are 95% percentile bootstrap.</p>
+<b>Lift</b> = late P@10 / base rate, or, if the rater-drift check finds a looser standard, early ranked P@10 /
+the cold-start digest's 👍 rate (rated with the same standard). Intervals are 95% percentile bootstrap.</p>
 {pacing}
 <p><b>Caveats.</b> One user and about {n_votes} votes, so intervals are wide. arXiv volume and topics vary by day.
-Votes on one digest can be changed later; the replay uses the final votes.</p>
+Votes on one digest can be changed later; the replay uses the final votes. AUC needs both 👍 and 👎 among a
+digest's rated papers, so it is unreliable in digests where nearly every shown paper was liked.</p>
 {sim}
 """
     return page("arXiv digest ranking report", body, "Two-week evaluation of an online-learned arXiv paper ranker")
+
+
+def _drift_section(m: list[dict]) -> tuple[str, bool]:
+    """Did my rating standard change? Uniformly random papers don't get better as the model learns,
+    so a rising 👍 rate on them means a looser standard (or friendlier days), not a better ranker."""
+    later = m[1:]
+    if not later:
+        return "", False
+    half = (len(later) + 1) // 2
+    groups = [(f"digest {m[0]['digest_no']} (all random)", m[0]["random_labels"]),
+              (f"random slots, digests {later[0]['digest_no']}–{later[half - 1]['digest_no']}",
+               [l for d in later[:half] for l in d["random_labels"]])]
+    if later[half:]:
+        groups.append((f"random slots, digests {later[half]['digest_no']}–{later[-1]['digest_no']}",
+                       [l for d in later[half:] for l in d["random_labels"]]))
+    rows = "".join(
+        f"<tr><td>{name}</td><td>{sum(l == 1 for l in labels)} of {len(labels)}</td>"
+        f"<td>{_ci(bootstrap_ci(np.array(labels), up_rate)) if labels else '–'}</td></tr>" for name, labels in groups)
+    first, last = groups[0][1], groups[-1][1]
+    rose = bool(last) and bootstrap_ci(np.array(last), up_rate)[1] > up_rate(first)
+    verdict = ("<b>It rose.</b> The 👍 rate on random papers in the last digests is clearly above the cold-start "
+               "rate, so part of the late precision@10 reflects me liking more papers overall (fatigue or a looser "
+               "standard late in the session, or days that suited me), not only the model. The fair model comparison "
+               "is therefore early ranked digests vs. the cold start, which were rated with the same standard; "
+               "the late numbers are an upper bound." if rose else
+               "No clear change: the 👍 rate on random papers stayed within its uncertainty, so the rise in "
+               "precision@10 can be credited to the model.")
+    return f"""<h2>Did my rating standard drift?</h2>
+<p>Uniformly random papers do not get better as the model learns, so their 👍 rate is a check on me, the rater.</p>
+<table><tr><th>Random papers</th><th>👍</th><th>👍 rate [95% CI]</th></tr>{rows}</table>
+<div class="note">{verdict}</div>""", rose
 
 
 # --- simulation report ------------------------------------------------------------------

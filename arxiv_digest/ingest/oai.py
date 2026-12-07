@@ -111,8 +111,8 @@ def store(conn: sqlite3.Connection, rec: Record) -> bool:
 
 
 def harvest_set(conn: sqlite3.Connection, client: ArxivClient, settings: Settings, set_spec: str,
-                today: date, log=print) -> int:
-    """Harvest one OAI set from its last harvested datestamp (inclusive) up to now."""
+                today: date, log=print, until: date | None = None) -> int:
+    """Harvest one OAI set from its last harvested datestamp (inclusive) up to now, or up to `until` (inclusive)."""
     key = f"harvest_from:{set_spec}"
     from_date = get_meta(conn, key) or (today - timedelta(days=settings.initial_harvest_days)).isoformat()
     run_id = conn.execute(
@@ -122,6 +122,8 @@ def harvest_set(conn: sqlite3.Connection, client: ArxivClient, settings: Setting
     conn.commit()
 
     params: dict = {"verb": "ListRecords", "metadataPrefix": "arXiv", "set": set_spec, "from": from_date}
+    if until is not None:
+        params["until"] = until.isoformat()
     n_records = n_new = 0
     max_ds: date | None = None
     page = 0
@@ -157,11 +159,11 @@ def harvest_set(conn: sqlite3.Connection, client: ArxivClient, settings: Setting
 
 
 def harvest(conn: sqlite3.Connection, settings: Settings, today: date, client: ArxivClient | None = None,
-            log=print) -> int:
+            log=print, until: date | None = None) -> int:
     own = client is None
     client = client or ArxivClient(delay_s=settings.request_delay_s)
     try:
-        n_new = sum(harvest_set(conn, client, settings, s, today, log) for s in settings.oai_sets)
+        n_new = sum(harvest_set(conn, client, settings, s, today, log, until) for s in settings.oai_sets)
     finally:
         if own:
             client.close()

@@ -102,6 +102,28 @@ def test_harvest_marks_days_complete_only_when_every_set_succeeds(tmp_path):
     assert get_meta(conn, "complete_through") == "2026-11-11"
 
 
+def test_harvest_until_is_sent_to_arxiv(tmp_path):
+    from dataclasses import replace
+
+    import httpx
+
+    from arxiv_digest.config import Settings
+    from arxiv_digest.db import connect
+    from arxiv_digest.ingest.http import ArxivClient
+    from arxiv_digest.ingest.oai import harvest
+
+    seen = []
+
+    def arxiv(request: httpx.Request) -> httpx.Response:
+        seen.append(dict(request.url.params))
+        return httpx.Response(200, content=PAGE.replace(b'verb%3DListRecords%26skip%3D3', b""))
+
+    s = replace(Settings(), data_dir=tmp_path)
+    client = ArxivClient(delay_s=0, sleep=lambda _: None, transport=httpx.MockTransport(arxiv))
+    harvest(connect(s.db_path), s, date(2026, 11, 20), client=client, log=lambda *_: None, until=date(2026, 11, 19))
+    assert [p.get("until") for p in seen] == ["2026-11-19", "2026-11-19"]   # one request per OAI set
+
+
 def test_in_categories_includes_cross_lists():
     cats = ("cs.LG", "cs.CL")
     assert in_categories(_rec("2611.1", "2026-11-10", cats=("math.OC", "cs.LG")), cats)
