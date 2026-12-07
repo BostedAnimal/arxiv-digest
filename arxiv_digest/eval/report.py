@@ -95,7 +95,7 @@ def render_report(conn: sqlite3.Connection, settings: Settings, simulation_link:
         "day", "liked in top 10",
         [{"name": "liked in the top 10", "slot": 1, "points": [(d["digest_no"], d["p_at_10"]) for d in m]}],
         y_range=(0, 1), pct=True, ref=(base[0], "liked by chance"))
-    names = {"thompson": "my model", "logistic": "logistic regression",
+    names = {"bayes_mean": "my model", "logistic": "logistic regression",
              "topic_only": "my model, topics only", "metadata": "simple rule (venue, code link)"}
     c_auc = line_chart(
         "auc", "Is it better than simpler methods?",
@@ -136,7 +136,8 @@ def render_report(conn: sqlite3.Connection, settings: Settings, simulation_link:
 <h1>Does my arXiv digest learn what I like?</h1>
 <p class="lede">I built a daily digest of new arXiv papers ({', '.join(settings.categories)}) that learns from
 👍 and 👎. Over {len(m)} days of arXiv announcements I rated every paper it showed me. The ranking model is a
-Bayesian linear model with Thompson sampling, and it updates after every vote. This page shows how well it learned.</p>
+Bayesian linear model with Thompson sampling. Before each day's digest it is rebuilt from all my votes so far.
+This page shows how well it learned.</p>
 <div class="tiles">{tiles}</div>
 {c_p10}
 <p>Day 1 was random, and I liked {_pct(up_rate(m[0]['random_labels']))} of its {len(m[0]['random_labels'])} papers. Once the model had my first votes,

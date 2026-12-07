@@ -1,7 +1,8 @@
 """Simulated-user experiment: runs the *real* digest pipeline against synthetic users.
 
 Why: before spending two real weeks, check that (1) the ranking actually improves with this
-cold start and these settings, (2) Thompson sampling beats greedy and random, and (3) the
+cold start and these settings, (2) whether Thompson sampling beats greedy and random (within 10 digests it
+tied greedy), and (3) the
 evaluation code recovers the truth (logged metrics vs ground truth).
 
 A simulated user has K hidden "interest centres" (papers picked at random). They like a paper

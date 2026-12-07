@@ -66,7 +66,7 @@ def test_prequential_replay_and_report_end_to_end(setup):
 
     ft = FeatureTransform.from_blob(conn.execute("SELECT blob FROM feature_transform").fetchone()[0])
     rp = replay(conn, s, ft, n_random=20)
-    assert good(rp["thompson"][2]["auc"]) and good(rp["logistic"][2]["auc"])
+    assert good(rp["bayes_mean"][2]["auc"]) and good(rp["logistic"][2]["auc"])
     assert math.isnan(rp["random"][2]["auc"]) or abs(rp["random"][2]["auc"] - 0.5) < 0.15
 
     page = render_report(conn, s)

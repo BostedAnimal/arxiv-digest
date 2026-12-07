@@ -19,7 +19,7 @@ from ..rank.model import BayesLinear
 from .metrics import NAN, auc, precision_at_k, rank_by
 
 RANKERS = {
-    "thompson": "Ours: Bayesian linear (posterior mean)",
+    "bayes_mean": "Ours: Bayesian linear (posterior mean, no Thompson draw)",
     "logistic": "Logistic regression (greedy, no exploration)",
     "topic_only": "Ours without category/metadata/author features",
     "metadata": "Metadata rule, no learning (venue + code + cross-lists)",
@@ -59,7 +59,7 @@ def replay(conn: sqlite3.Connection, settings: Settings, ft: FeatureTransform, n
             continue
         X, y = training_data(conn, ft.dim, before_digest=digest_no)
         scores = {
-            "thompson": Xt @ BayesLinear.fit(X, y, settings.prior_var, settings.noise_var).mean,
+            "bayes_mean": Xt @ BayesLinear.fit(X, y, settings.prior_var, settings.noise_var).mean,
             "logistic": Xt @ fit_logistic(X, y),
             "topic_only": Xt[:, topic] @ BayesLinear.fit(X[:, topic], y, settings.prior_var, settings.noise_var).mean,
             "metadata": Xt[:, ix["venue"]] + Xt[:, ix["code"]] + 0.5 * Xt[:, ix["log_crosslists"]],

@@ -17,7 +17,6 @@ class Settings:
     categories: tuple[str, ...] = ("cs.LG", "stat.ML", "cs.AI", "cs.CL", "cs.CV")
     oai_sets: tuple[str, ...] = ("cs", "stat")
     oai_url: str = "https://oaipmh.arxiv.org/oai"
-    api_url: str = "https://export.arxiv.org/api/query"
     request_delay_s: float = 3.0  # arXiv terms of use: at most 1 request per 3 s
     initial_harvest_days: int = 3  # first run: how far back to harvest (only the latest complete day is shown)
     new_paper_max_age_days: int = 7  # created at most this many days before its OAI datestamp

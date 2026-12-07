@@ -2,7 +2,7 @@
 
 A daily digest of new arXiv papers (cs.LG, stat.ML, cs.AI, cs.CL, cs.CV) that **learns what you like
 from thumbs up / thumbs down**. The ranker is an online Bayesian linear model with **Thompson sampling**,
-so every vote updates it immediately, and part of each digest is spent on *active learning*: papers the
+learned from every vote so far, and part of each digest is spent on *active learning*: papers the
 model is still unsure about. Every digest is logged so the improvement in ranking quality can be
 measured. I evaluated it on 14 arXiv announcement days, rated back to back in catch-up mode (see below).
 
@@ -25,7 +25,7 @@ flowchart LR
     C --> D["Bayesian linear model<br/>w ~ N(μ, Σ)"]
     D --> E["Digest builder<br/>19 ranked · 4 explore · 2 random"]
     E --> F["Local web page<br/>👍 / 👎"]
-    F -->|"every vote: exact update"| D
+    F -->|"votes: model rebuilt before each digest"| D
     F --> G["Logs: impressions, votes,<br/>model snapshots"]
     G --> H["Report: test-then-train metrics,<br/>baselines, uncertainty"]
 ```
@@ -36,8 +36,12 @@ flowchart LR
 2. **Features.** The title and abstract are embedded (`BAAI/bge-small-en-v1.5`, ONNX on CPU). A PCA,
    fitted once and then frozen, reduces them to 64 dimensions. Category, venue/code-link and
    liked-author signals are added, for about 80 features in total.
-3. **Model.** Bayesian linear regression on ±1 votes: `w ~ N(μ, Σ)`, prior `N(0, 0.05·I)`. A vote is an exact
-   rank-1 update of `Σ⁻¹` and `Σ⁻¹μ`, and an undo is its exact inverse.
+3. **Model.** Bayesian linear regression on ±1 votes: `w ~ N(μ, Σ)`, prior `N(0, 0.05·I)`.
+   - Every vote is saved at once.
+   - Before each new digest the posterior is rebuilt from all votes so far with the exact closed-form update
+     (`Σ⁻¹ = I/0.05 + XᵀX`, `Σ⁻¹μ = Xᵀy`). This gives the same result as updating vote by vote.
+   - Within a digest the ranking stays fixed. That keeps the evaluation fair: each digest is scored by the model as
+     it was before it.
 4. **Digest.**
    - Digest 1 is **50 random papers**, a cold start with no assumptions.
    - After that each digest has 25 papers:
@@ -45,7 +49,8 @@ flowchart LR
      - 4 **Thompson picks**, the top papers under one draw `w̃ ~ N(μ, Σ)` that are not already shown;
      - 2 **uniformly random** papers, which give an unbiased base rate.
    - Exploration and random picks are hidden at random positions below rank 5.
-5. **One announcement day per digest.** You start it yourself. Missed days queue up and are served
+5. **One announcement day per digest** (by the OAI record date, which nearly always matches arXiv's announcement
+   day). You start it yourself. Missed days queue up and are served
    oldest-first, at most one new digest per calendar day.
 
 ## Install and daily use (Windows)
@@ -156,7 +161,7 @@ digest build-site --with-report --publish
 
 ```
 arxiv_digest/
-  ingest/      OAI-PMH harvester, arXiv API client, polite HTTP (throttle, retries)
+  ingest/      OAI-PMH harvester, polite HTTP (throttle, retries)
   features/    embeddings (fastembed) and the frozen feature transform
   rank/        Bayesian linear model, digest/backlog logic, "why this paper?"
   web/         FastAPI + HTMX app (app.py); public demo: demo_core.py (shared logic),
@@ -170,12 +175,13 @@ docs/          AI usage log (AI_LOG.md) and lessons learned (LESSONS.md)
 
 ## Data and privacy
 
-- Paper metadata comes from arXiv's OAI-PMH interface. Thank you to arXiv for use of its open access
+- Paper metadata comes from arXiv's OAI-PMH interface, one of the access methods described at
+  arxiv.org/help/api. The separate search API wasn't needed. Thank you to arXiv for use of its open access
   interoperability.
 - Your database (`data/`, including all votes) stays on your machine and is git-ignored.
 
 ## How this was built
 
 This project was built with **Claude Code** (Claude desktop app, model Claude Opus 5.5). The planning
-prompts, the places where the AI's plan was overridden, the surprises found in the real arXiv API, and
+prompts, the places where the AI's plan was overridden, the surprises found in the real arXiv data, and
 what had to be fixed are logged in [`docs/AI_LOG.md`](docs/AI_LOG.md).

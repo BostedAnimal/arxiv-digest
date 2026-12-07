@@ -7,8 +7,9 @@ x = [ PCA of the text embedding (pca_dim; whitened only if pca_whiten)
       author affinity: an author of a previously liked paper
       bias (constant 1) ]
 
-The transform (PCA + z-score statistics) is fitted once on the first harvest and then frozen,
-so feature vectors stay comparable across the whole two-week run.
+The transform (PCA + z-score statistics) is fitted once, when the first digest is built, on every paper embedded
+at that point (unsupervised, no votes involved), and then frozen, so feature vectors stay comparable across the
+whole run. In catch-up mode that includes the later evaluation days.
 """
 
 from __future__ import annotations

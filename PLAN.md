@@ -32,15 +32,15 @@ arXiv makes no announcements on Friday or Saturday nights, so 14 calendar days g
  ┌──────────────┐  harvest on  ┌──────────┐   embed    ┌───────────┐
  │ arXiv OAI-PMH│ ───────────▶ │  papers  │ ─────────▶ │ embeddings│
  └──────────────┘  each start  │ (SQLite) │            └─────┬─────┘
- ┌──────────────┐  lookups /   └──────────┘                  │
- │  arXiv API   │  fallback ────────▲                        ▼
- └──────────────┘                   │              ┌───────────────────┐
+                               └──────────┘                  │
+                                    ▲                        ▼
+                                    │              ┌───────────────────┐
                                     │              │ Ranker (Bayesian  │
   👍/👎 ◀──── Web digest ◀─── digest builder ◀──── │ linear + Thompson │
    │          (FastAPI+HTMX)   (day 1: 50 random;  │ sampling)         │
    │                            then exploit +     └─────────▲─────────┘
    │                            explore + random)            │
-   └──────────▶ feedback + impression log ───── online update ┘
+   └──────────▶ feedback + impression log ── rebuilt per digest ┘
                          │
                          └──▶ eval: prequential metrics, baseline replay, report
 ```
@@ -52,10 +52,10 @@ arXiv makes no announcements on Friday or Saturday nights, so 14 calendar days g
 | Source | Used for | Details |
 |---|---|---|
 | **OAI-PMH** (`oaipmh.arxiv.org/oai`) | Harvesting new papers | `ListRecords`, `metadataPrefix=arXiv`, sets `cs` and `stat`, `from=<last successful harvest>`. Handles `resumptionToken` paging and `503 Retry-After`. **The OAI datestamp also changes when a paper is revised**, so only new papers are kept: created at most 7 days before the datestamp, with an arXiv ID from the creation month or the month before. Records are then filtered to the chosen categories, including cross-lists. |
-| **arXiv API** (`export.arxiv.org/api/query`) | Fallback and lookups | It fills in missing metadata for individual IDs (`id_list=`), and is a fallback for "latest submissions" (`sortBy=submittedDate`) if OAI is late. |
+| **arXiv search API** (`export.arxiv.org/api/query`) | *Planned:* fallback and lookups | *Not used in the end.* OAI-PMH, one of the access methods on arxiv.org/help/api, gave complete daily metadata, so the unused API client was removed. |
 
-- **Announcement day:** each new paper is assigned to the arXiv announcement day it appeared on, taken from its OAI datestamp. Digests are built **per announcement day** (see 5b).
-- Both sources are throttled to **1 request every 3 s**, following arXiv's terms of use, with retries and backoff.
+- **Announcement day:** each new paper is assigned to the arXiv announcement day it appeared on, taken from its OAI datestamp. Digests are built **per announcement day** (see 5b). *(In practice the OAI datestamp is the day arXiv wrote the record. It usually matches the announcement day, but occasionally a day is missing or two days are merged.)*
+- Requests are throttled to **1 request every 3 s**, following arXiv's terms of use, with retries and backoff.
 - Each start harvests everything since the last successful harvest, so missed days are always fetched.
 
 ## 3. Paper representation
@@ -76,7 +76,7 @@ arXiv makes no announcements on Friday or Saturday nights, so 14 calendar days g
 
 **Model: Bayesian linear regression on `x`, with Thompson sampling. This is linear Thompson sampling, a contextual bandit.**
 - Labels are 👍 = +1 and 👎 = −1. Unrated items are not used in training.
-- The posterior is `N(μ, Σ)`. Each update is a closed-form, exact rank-1 update after every vote, so learning is truly online and cheap.
+- The posterior is `N(μ, Σ)`, computed in closed form. *(As built: votes are saved immediately, and the posterior is rebuilt exactly from all votes before each new digest, which is the same result as one rank-1 update per vote. The ranking within a digest stays fixed.)*
 - **Prior:** `μ₀ = 0` with variance 0.05 (tuned with the simulated users). The system starts with no assumptions: no seed papers, no popularity prior.
 - **Active learning:** sampling `w ~ N(μ, Σ)` sends exploration toward papers whose score is still uncertain. These are the papers where a label teaches the model the most.
 
@@ -97,7 +97,7 @@ arXiv makes no announcements on Friday or Saturday nights, so 14 calendar days g
 
 ## 5. Web app (main interface)
 
-- `/`: the current digest, with its announcement date shown at the top. Each card shows the title, authors, categories, a collapsible abstract, links to the abstract and PDF, and **👍 / 👎** buttons. Votes are sent with HTMX, the model updates immediately, and a vote can be undone.
+- `/`: the current digest, with its announcement date shown at the top. Each card shows the title, authors, categories, a collapsible abstract, links to the abstract and PDF, and **👍 / 👎** buttons. Votes are sent with HTMX and saved immediately; they are used when the next digest is built. A vote can be undone.
 - A status line shows how many announcement days are still waiting in the backlog.
 - `/history`: past digests and the user's ratings.
 - `/about`: the fixed settings (categories, digest size, model), read-only so they can't change mid-experiment.
@@ -170,7 +170,6 @@ arxiv_digest/
   config.py              settings (categories, digest sizes, slot mix, model, paths)
   db.py                  SQLite schema and queries
   ingest/oai.py          OAI-PMH harvester (resumption tokens, throttling, new-paper rule, announce_date)
-  ingest/api.py          arXiv API client (id_list lookups, latest-submissions fallback)
   ingest/http.py         polite HTTP (1 request per 3 s, retries, 503 Retry-After)
   features/embed.py      text embeddings (fastembed)
   features/transform.py  frozen PCA and the feature vector
@@ -278,7 +277,7 @@ data/                    local SQLite DB with the votes; git-ignored, never push
    - Instead of one `w`, the model keeps a **Gaussian belief** `N(μ, Σ)` over `w`, starting at `N(0, σ²I)`.
 2. **Learning:**
    - Each 👍/👎 (`y = ±1`) is a Bayesian linear-regression update: `Σ⁻¹ ← Σ⁻¹ + xxᵀ/σ²ₙ` and `μ ← Σ(Σ⁻¹_old μ_old + x·y/σ²ₙ)`.
-   - It is exact, closed-form and online, with no retraining.
+   - It is exact and closed-form. In the app the posterior is rebuilt from all votes before each digest, which equals applying the updates one by one.
    - Uncertainty shrinks in the directions you have rated.
 3. **Exploration (the active-learning part):**
    - The system draws one `w̃ ~ N(μ, Σ)` and ranks by `w̃ᵀx`.
