@@ -69,25 +69,9 @@ Rate every paper, and close the window when you're done.
 
 Run the tests with `.venv\Scripts\pytest`.
 
-**Catch-up mode (how the evaluation was actually run).** `.venv\Scripts\digest catch-up --days N` (default 10)
-serves the latest N already-harvested announcement days one after another.
-- When every paper of a digest is rated, a *Next announcement day* button opens the next one, instead of waiting
-  for the next calendar day.
-- Run it again to continue where you stopped.
-- It only starts on a database with no digests.
-- The evaluation is unchanged: each digest is still scored by the model frozen before it. The report states that
-  the days were rated back to back.
-- **What I actually did:**
-  - I rated 10 days with `digest catch-up` (50 + 9 × 25 = 275 ratings).
-  - The report then showed that I had rated more generously in the middle stretch.
-  - So I added 4 more days (Nov 16–19) and rated them more strictly: 100 more ratings, 375 in total.
-  - The command can't extend a block that has already started, so those 4 days were downloaded and added with a
-    one-off script.
-
 | Command | What it does |
 |---|---|
 | `digest start` | harvest → embed → pick today's digest → open the web UI (what the `.bat` runs) |
-| `digest catch-up` | rate the latest N harvested days back to back (used for the evaluation) |
 | `digest serve` | only the web UI |
 | `digest status` | papers, harvests, digests, votes |
 | `digest report` | write `report/report.html` (the two-week evaluation) |
@@ -126,6 +110,12 @@ serves the latest N already-harvested announcement days one after another.
   - The same simulation was used to tune the model: switching PCA whitening off raised late P@10 from 50% to
     62%.
 - **Real use** (14 announcement days, 375 votes; details in the [report](https://bostedanimal.github.io/arxiv-digest/report.html)):
+
+  - **How the days were rated:** back to back with `digest catch-up` instead of one digest per calendar day.
+    Each digest was still scored by the model frozen before it.
+  - First 10 days (275 ratings). The report then showed I had rated more generously in the middle, so I added
+    4 more days (Nov 16–19) and rated them more strictly: 375 ratings in total.
+  - The command can't extend a started block, so those 4 days were added with a one-off script.
 
   | | Result |
   |---|---|
