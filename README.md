@@ -6,7 +6,7 @@ so every vote updates it immediately, and part of each digest is spent on *activ
 model is still unsure about. Every digest is logged so the improvement in ranking quality can be
 measured honestly over two weeks of real use.
 
-- **Live demo:** _Hugging Face Space link goes here after deployment_
+- **Live demo:** https://bostedanimal.github.io/arxiv-digest/ (runs entirely in your browser)
 - **Two-week report:** [`report/report.html`](report/report.html) (written at the end of real use)
 - **Simulated-user check:** [`report/simulation.html`](report/simulation.html)
 - **Plan and decisions:** [`PLAN.md`](PLAN.md) · **AI usage log:** [`docs/AI_LOG.md`](docs/AI_LOG.md)
@@ -67,7 +67,7 @@ Rate every paper, and close the window when you're done.
 | `digest status` | papers, harvests, digests, votes |
 | `digest report` | write `report/report.html` (the two-week evaluation) |
 | `digest simulate --users 8 --days 10` | simulated-user experiment → `report/simulation.html` |
-| `digest deploy-space <user>/<space>` | export demo data and publish the Hugging Face Space |
+| `digest build-site --publish` | build the static public demo and publish it on GitHub Pages |
 
 ## Evaluation
 
@@ -100,28 +100,28 @@ Rate every paper, and close the window when you're done.
   - The same simulation was used to tune the model: switching PCA whitening off raised late P@10 from 50% to
     62%.
 
-## Public demo (Hugging Face Space)
+## Public demo (GitHub Pages)
 
-The Space runs the **same ranking code** in demo mode, on a frozen copy of real announcement days.
-- Every visitor gets a private, in-memory model under their own URL token. Voting, "Next day" and the stats work as in the real app.
-- Your real votes are never exported.
-
-```bash
-.venv\Scripts\pip install -e ".[deploy]"
-```
-
-```bash
-hf auth login
-```
+**https://bostedanimal.github.io/arxiv-digest/** replays 10 frozen, real announcement days.
+- **It runs in your browser.** [Pyodide](https://pyodide.org) (Python compiled to WebAssembly) loads this
+  package and runs the **same ranking code and page templates** as the local app
+  (`arxiv_digest/web/demo_core.py`, `static_demo.py`).
+- There is no server, so it never sleeps, and visitors' votes never leave their browser.
+- The first visit downloads about 20 MB.
+- Only public arXiv metadata, embeddings and the frozen feature transform are exported. Your real votes never are.
 
 ```bash
-digest deploy-space <your-hf-username>/arxiv-digest --source-url https://github.com/<you>/<repo> --with-report
+digest build-site --publish
 ```
 
-- Leave out `--with-report` until the two-week report exists.
-- `--source-url` puts a link to this repository on the Space page.
-- `--no-upload` only stages the files in `deploy/space/build` so you can test locally.
-- Free Spaces go to sleep after about 48 h without visitors, and the first visit then takes 30–60 s.
+- Without `--publish` it only builds `site/`. Preview it with `python -m http.server 8770 --directory site`.
+- Add `--with-report` once the two-week report exists.
+- `--publish` force-pushes `site/` to the `gh-pages` branch. GitHub Pages serves that branch.
+
+**Server version.** `arxiv_digest/web/demo.py` serves the same demo from a Python server
+(`uvicorn arxiv_digest.web.demo:create_demo_app --factory`).
+- `digest deploy-space <hf-user>/<space>` packages it as a Hugging Face Docker Space.
+- Since 2026, Hugging Face requires a paid plan for Docker Spaces, which is why the public demo is static.
 
 ## Project layout
 
@@ -130,9 +130,10 @@ arxiv_digest/
   ingest/      OAI-PMH harvester, arXiv API client, polite HTTP (throttle, retries)
   features/    embeddings (fastembed) and the frozen feature transform
   rank/        Bayesian linear model, digest/backlog logic, "why this paper?"
-  web/         FastAPI + HTMX app (app.py) and the public demo (demo.py)
+  web/         FastAPI + HTMX app (app.py); public demo: demo_core.py (shared logic),
+               static_demo.py + site/index.html (in-browser, Pyodide), demo.py (server version)
   eval/        metrics, test-then-train, replay, simulated users, SVG charts, reports
-  deploy.py    demo export and Hugging Face Space staging/upload
+  deploy.py    demo export, static site build + GitHub Pages publish, Hugging Face Space packaging
   cli.py       `digest ...` commands
 tests/         unit, web, evaluation and demo tests
 docs/          AI usage log, lessons learned, oral-defense notes

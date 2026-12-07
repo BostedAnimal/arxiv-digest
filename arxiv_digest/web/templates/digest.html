@@ -46,7 +46,7 @@
 {% if demo %}
 <div class="banner demo">
   <b>Public demo.</b> You get your own fresh model: rate some papers (aim for 15+ on day 1), then press
-  <i>Next day</i> and watch the ranking adapt to you. Your votes are kept only in this server's memory, never in the author's model.
+  <i>Next day</i> and watch the ranking adapt to you. Your votes are kept only in {{ model_home }}, never in the author's model.
   <div class="demo-actions">
     {% if day_i < n_days %}<form method="post" action="{{ base }}/next"><input type="hidden" name="day" value="{{ day_i }}"><button class="btn primary">Next day → ({{ day_i + 1 }} of {{ n_days }})</button></form>
     {% else %}<span class="muted">Last demo day reached.</span>{% endif %}

@@ -125,3 +125,70 @@ def upload_space(build: Path, repo_id: str, log=print) -> str:
     url = f"https://huggingface.co/spaces/{repo_id}"
     log(f"  uploaded -> {url}")
     return url
+
+
+# --- static GitHub Pages demo ----------------------------------------------------------------
+
+PYODIDE_URL = "https://cdn.jsdelivr.net/pyodide/v0.27.7/full/"
+SITE_DIR = ROOT / "site"
+
+
+def build_site(conn: sqlite3.Connection, settings: Settings, out: Path, n_days: int, today_utc: date,
+               reports: list[Path], log=print) -> Path:
+    """Static demo that runs in the browser: index.html, the package as a zip, a data bundle, reports.
+
+    Same public-data rule as the Space: only arXiv metadata, embeddings and the feature transform
+    are exported (via export_demo); your votes never are.
+    """
+    import json
+    import tempfile
+    import zipfile
+
+    from .web.demo_core import DemoData
+
+    if out.exists():
+        shutil.rmtree(out)
+    (out / "data").mkdir(parents=True)
+    with tempfile.TemporaryDirectory() as tmp:
+        demo_db = export_demo(conn, settings, Path(tmp) / "demo.sqlite", n_days, today_utc, log=log)
+        data = DemoData.from_sqlite(demo_db)
+    data.write_bundle(out / "data")
+    pkg = ROOT / "arxiv_digest"
+    with zipfile.ZipFile(out / "arxiv_digest.zip", "w", zipfile.ZIP_DEFLATED) as z:
+        for f in sorted(pkg.rglob("*")):
+            if f.is_file() and "__pycache__" not in f.parts and f.suffix != ".pyc":
+                z.write(f, Path("arxiv_digest") / f.relative_to(pkg))
+    published = {}
+    for r in reports:
+        if r.exists():
+            shutil.copy2(r, out / r.name)
+            published[r.stem] = r.name
+    config = {"pyodide": PYODIDE_URL, "report_url": published.get("report"),
+              "simulation_url": published.get("simulation")}
+    index = (pkg / "web" / "site" / "index.html").read_text(encoding="utf-8")
+    (out / "index.html").write_text(index.replace("__CONFIG__", json.dumps(config)), encoding="utf-8")
+    (out / ".nojekyll").write_text("")  # serve files as they are (no Jekyll processing)
+    size = sum(f.stat().st_size for f in out.rglob("*") if f.is_file()) / 1e6
+    log(f"  built static demo in {out}: {data.n_papers} papers, {len(data.days)} days, {size:.1f} MB")
+    return out
+
+
+def publish_pages(site: Path, log=print) -> str:
+    """Force-push the built site to the repository's gh-pages branch (its own one-commit history)."""
+    import subprocess
+    import tempfile
+
+    def git(*args, cwd=ROOT) -> str:
+        return subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True, text=True).stdout.strip()
+
+    remote = git("remote", "get-url", "origin")
+    # Commit as the same author as the main repository (its local config may differ from the global one).
+    who = ["-c", f"user.name={git('config', 'user.name')}", "-c", f"user.email={git('config', 'user.email')}"]
+    with tempfile.TemporaryDirectory() as tmp:
+        shutil.copytree(site, tmp, dirs_exist_ok=True)
+        git("init", "-q", "-b", "gh-pages", cwd=tmp)
+        git("add", "-A", cwd=tmp)
+        git(*who, "commit", "-q", "-m", "Publish static demo", cwd=tmp)
+        git("push", "-q", "--force", remote, "gh-pages", cwd=tmp)
+    log(f"  pushed {site} to the gh-pages branch of {remote}")
+    return remote

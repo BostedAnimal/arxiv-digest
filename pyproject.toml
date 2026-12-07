@@ -20,7 +20,7 @@ dependencies = [
 ]
 
 [tool.setuptools.package-data]
-arxiv_digest = ["web/templates/*.html"]
+arxiv_digest = ["web/templates/*.html", "web/site/*.html"]
 
 [project.optional-dependencies]
 dev = ["pytest>=8"]

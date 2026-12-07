@@ -206,3 +206,24 @@ This log is kept during the project and is the raw material for `LESSONS.md`. Ad
 - 32 tests pass, 3 runs in a row.
 - The demo was driven in the browser: 30 votes for agent/LLM papers gave an agent-heavy day 2, a double-submitted "Next day" advanced one day, the expired-session redirects work, and there were no server errors.
 - A 1-user simulation runs end to end.
+
+### 2026-12-07: Public repo; the demo moves from Hugging Face to GitHub Pages
+
+**Prompts:** *"Commit and create repo"*, then *"Logged in, deploy"*, then the choice *"Static, GitHub Pages"*.
+
+**What happened:**
+- **Repo.** The AI asked which of two logged-in GitHub accounts should own it, and pointed out that the work email would be public in commits. I chose BostedAnimal and my Gmail address, set for this repo only.
+  - Public repo: https://github.com/BostedAnimal/arxiv-digest
+- **Hugging Face refused the Space:** "402 Payment Required". Docker and Gradio Spaces now need a paid PRO plan even on the free CPU; only static Spaces are free.
+  - The plan's assumption ("free Docker Space") was out of date. The AI stopped and offered three options: static GitHub Pages, paying for PRO, or another Python host. I picked static GitHub Pages.
+- **The static demo** runs the real Python package in the visitor's browser with Pyodide, so "same ranking code as the real app" is still literally true.
+  - `demo_core.py`: demo logic and page contexts without a web server, shared by the FastAPI server demo and the browser.
+  - `render.py`: one plain Jinja environment, so the browser renders the same templates.
+  - `static_demo.py` and `web/site/index.html`: the in-browser entry points and the loader page. Votes, "Next day" and the hash routes are handled in a few lines of JavaScript, instead of HTMX.
+  - `digest build-site --publish` exports public data only (`papers.json` and `demo.npz`, about 20 MB, 4.8 MB of it after GitHub's gzip). It zips the package and force-pushes `site/` to `gh-pages`.
+- **Checked:**
+  - A new test drives the static entry points like a visitor under CPython.
+  - The local site was checked in the browser: votes take about 4 ms each, "Next day" about 0.3 s, no console errors.
+  - The live site https://bostedanimal.github.io/arxiv-digest/ loads in about 10–14 s on first visit, and votes, "Next day" and the "Why" lines work.
+
+**Lesson:** check hosting terms early. The free tier assumed in the plan had changed since the plan was written.

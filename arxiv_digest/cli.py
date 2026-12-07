@@ -219,13 +219,29 @@ def export_demo_cmd(days: int = typer.Option(10, help="Announcement days to incl
     export_demo(connect(s.db_path), s, out, days, _today_utc(), log=typer.echo)
 
 
+@app.command("build-site")
+def build_site_cmd(days: int = typer.Option(10, help="Announcement days in the demo."),
+                   with_report: bool = typer.Option(False, help="Also publish report/report.html (aggregate vote statistics)."),
+                   publish: bool = typer.Option(False, help="Push the site to the repository's gh-pages branch (GitHub Pages).")) -> None:
+    """Build the static public demo (runs in the browser with Pyodide) into site/, optionally publish it."""
+    from .deploy import SITE_DIR, build_site, publish_pages
+
+    s = get_settings()
+    reports = [ROOT / "report" / "simulation.html"] + ([ROOT / "report" / "report.html"] if with_report else [])
+    site = build_site(connect(s.db_path), s, SITE_DIR, days, _today_utc(), reports, log=typer.echo)
+    if publish:
+        publish_pages(site, log=typer.echo)
+    else:
+        typer.echo(f"Preview locally:  python -m http.server 8770 --directory {site}")
+
+
 @app.command("deploy-space")
 def deploy_space(repo: str = typer.Argument(..., help="Hugging Face Space id, e.g. your-username/arxiv-digest"),
                  days: int = typer.Option(10, help="Announcement days in the demo."),
                  with_report: bool = typer.Option(False, help="Also publish report/report.html (aggregate vote statistics)."),
                  upload: bool = typer.Option(True, help="Upload after staging (needs `hf auth login`)."),
                  source_url: str = typer.Option("", help="Public GitHub repository URL, linked from the Space page.")) -> None:
-    """Export demo data, stage the Space (Dockerfile, README, code, reports) and upload it."""
+    """Server demo as a Hugging Face Docker Space (needs a paid HF plan; the free demo is `build-site`)."""
     from .deploy import SPACE_DIR, export_demo, stage_space, upload_space
 
     s = get_settings()

@@ -4,8 +4,7 @@ from __future__ import annotations
 
 import sqlite3
 from contextlib import closing
-from datetime import date, datetime, timezone
-from pathlib import Path
+from datetime import datetime, timezone
 
 from fastapi import FastAPI, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
@@ -15,25 +14,12 @@ from ..config import Settings
 from ..db import connect, get_meta
 from ..eval.metrics import slot_rates
 from ..eval.prequential import digest_metrics
-from ..features.transform import load_transform, split_authors
+from ..features.transform import load_transform
 from ..rank.digest import backlog_days, digest_items, record_vote
 from ..rank.explain import explain_digest, feature_groups
+from .render import JINJA
 
-TEMPLATES = Jinja2Templates(directory=str(Path(__file__).parent / "templates"))
-
-
-def _fmt_day(iso: str) -> str:
-    return date.fromisoformat(iso).strftime("%a %d %b %Y")
-
-
-def _authors(s: str, n: int = 6) -> str:
-    parts = split_authors(s)
-    return ", ".join(parts) if len(parts) <= n else ", ".join(parts[:n]) + f" + {len(parts) - n} more"
-
-
-TEMPLATES.env.filters["day"] = _fmt_day
-TEMPLATES.env.filters["authors"] = _authors
-TEMPLATES.env.globals.update(base="", demo=False)  # the public demo overrides both per request
+TEMPLATES = Jinja2Templates(env=JINJA)
 
 
 def digest_summary(conn: sqlite3.Connection, digest_no: int) -> dict:

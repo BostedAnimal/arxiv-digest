@@ -8,5 +8,6 @@ data/
 logs/
 # generated demo data and Space staging folder (rebuilt by `digest deploy-space`)
 deploy/space/
+/site/
 # local Claude Code preview configs (contain machine-specific paths)
 .claude/

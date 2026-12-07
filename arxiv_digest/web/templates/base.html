@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}arXiv digest{% endblock %}</title>
-  <script src="https://unpkg.com/htmx.org@1.9.12" crossorigin="anonymous"></script>
+  {% if htmx %}<script src="https://unpkg.com/htmx.org@1.9.12" crossorigin="anonymous"></script>{% endif %}
   <style>
     :root {
       --bg: #f7f7f5; --card: #ffffff; --text: #1d1d1f; --muted: #6b6b70; --line: #e4e4e0;
@@ -44,7 +44,7 @@
 <header>
   <div class="bar">
     <a class="brand" href="{{ base }}/">arXiv digest</a>
-    <nav><a href="{{ base }}/">Today</a><a href="{{ base }}/history">History</a><a href="{{ base }}/stats">Stats</a>{% if demo %}{% if has_report %}<a href="/report">Two-week report</a>{% endif %}{% if has_simulation %}<a href="/simulation">Simulation</a>{% endif %}{% endif %}<a href="{{ base }}/about">About</a></nav>
+    <nav><a href="{{ base }}/">Today</a><a href="{{ base }}/history">History</a><a href="{{ base }}/stats">Stats</a>{% if report_url %}<a href="{{ report_url }}">Two-week report</a>{% endif %}{% if simulation_url %}<a href="{{ simulation_url }}">Simulation</a>{% endif %}<a href="{{ base }}/about">About</a></nav>
     <span class="status" id="status">{% include "_status.html" %}</span>
   </div>
 </header>

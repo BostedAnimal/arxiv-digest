@@ -5,8 +5,8 @@
 {% if demo %}
 <p class="sub">A public demo of a personal arXiv digest that learns what you like from 👍/👎 (online Bayesian linear
   regression with Thompson sampling). It replays frozen, real arXiv announcement days; your votes train a private
-  model that lives only in this server's memory.{% if has_report %} See the <a href="/report">two-week report</a>.{% endif %}
-  {% if has_simulation %}The <a href="/simulation">simulated-user check</a> shows how it was tested before real use.{% endif %}</p>
+  model that lives only in {{ model_home }}.{% if report_url %} See the <a href="{{ report_url }}">two-week report</a>.{% endif %}
+  {% if simulation_url %}The <a href="{{ simulation_url }}">simulated-user check</a> shows how it was tested before real use.{% endif %}</p>
 {% else %}
 <p class="sub">Settings are fixed for the two-week experiment (edit <code>arxiv_digest/config.py</code> to change them before you start).</p>
 {% endif %}

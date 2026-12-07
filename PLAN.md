@@ -4,7 +4,7 @@
 
 **Deliverables:**
 - a public Git repo;
-- a deployed URL on a Hugging Face Space (see 11);
+- a deployed URL: **https://bostedanimal.github.io/arxiv-digest/** (static GitHub Pages demo, see the update in 11);
 - a README on usage;
 - a lessons-learned document;
 - *preferred:* a 3-minute demo video;
@@ -216,7 +216,12 @@ data/                local SQLite DB and logs; git-ignored, never pushed
 - Your ratings become public only through what you deliberately export (see the next part).
 - Creating the GitHub repo and pushing to it happen only after you confirm.
 
-**Deployed URL: a Hugging Face Space (Docker SDK, free CPU)**
+> **Update 2026-12-07:** Hugging Face now requires a paid plan for Docker Spaces (the upload was refused with
+> "402 Payment Required"). The public demo is therefore a **static GitHub Pages site**. The same Python code and
+> templates run in the visitor's browser with Pyodide (`arxiv_digest/web/static_demo.py`), and nothing runs on a
+> server. The Docker Space packaging below still works on a paid plan.
+
+**Deployed URL (original plan): a Hugging Face Space (Docker SDK, free CPU)**
 - **It runs the same FastAPI app with `DEMO_MODE=1`** on a bundled `demo.sqlite` made by `digest export-demo`. The export contains:
   - the papers and precomputed embeddings from the real-use announcement days (arXiv metadata is CC0);
   - the fitted PCA;

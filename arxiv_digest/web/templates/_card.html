@@ -1,8 +1,10 @@
 {% set cid = 'card-' ~ r.id|replace('.', '-')|replace('/', '-') %}
+{# The local app logs abstract/PDF clicks through its /go redirect; the demos link to arXiv directly. #}
+{% macro href(kind) %}{% if demo %}https://arxiv.org/{{ kind }}/{{ r.id }}{% else %}{{ base }}/go/{{ d.digest_no }}/{{ r.id }}/{{ kind }}{% endif %}{% endmacro %}
 <article class="card{% if r.label == 1 %} voted-up{% elif r.label == -1 %} voted-down{% endif %}" id="{{ cid }}">
   <div class="rank">{{ r.rank }}</div>
   <div class="body">
-    <h2><a href="{{ base }}/go/{{ d.digest_no }}/{{ r.id }}/abs" target="_blank" rel="noopener">{{ r.title }}</a></h2>
+    <h2><a href="{{ href('abs') }}" target="_blank" rel="noopener">{{ r.title }}</a></h2>
     <div class="authors">{{ r.authors|authors }}</div>
     <div class="meta">
       {% for c in r.categories.split() %}<span class="chip{% if c in followed %} on{% endif %}">{{ c }}</span>{% endfor %}
@@ -17,8 +19,8 @@
     </div>
     {% endif %}
     <div class="actions">
-      <a href="{{ base }}/go/{{ d.digest_no }}/{{ r.id }}/abs" target="_blank" rel="noopener">abs</a>
-      <a href="{{ base }}/go/{{ d.digest_no }}/{{ r.id }}/pdf" target="_blank" rel="noopener">pdf</a>
+      <a href="{{ href('abs') }}" target="_blank" rel="noopener">abs</a>
+      <a href="{{ href('pdf') }}" target="_blank" rel="noopener">pdf</a>
       <span class="spacer"></span>
       <button class="vote up{% if r.label == 1 %} active{% endif %}" title="Thumbs up (click again to undo)"
               hx-post="{{ base }}/vote/{{ d.digest_no }}/{{ r.id }}" hx-vals='{"label": "up"}'

@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Public demo of an arXiv digest that learns your taste from thumbs up/down (Thompson sampling), running in your browser.">
+  <title>arXiv digest · public demo</title>
+  <style id="loader-css">
+    body { margin: 0; font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: #f7f7f5; color: #1d1d1f; }
+    @media (prefers-color-scheme: dark) { body { background: #161617; color: #ececec; } }
+    .loading { max-width: 560px; margin: 18vh auto 0; padding: 0 20px; }
+    .loading h1 { font-size: 22px; color: #b31b1b; margin: 0 0 8px; }
+    .loading .step { color: #6b6b70; font-size: 14px; min-height: 1.5em; }
+    .loading .error { color: #b42318; }
+    .bar { height: 6px; background: #e4e4e0; border-radius: 3px; overflow: hidden; margin: 14px 0; }
+    .bar span { display: block; height: 100%; width: 0; background: #b31b1b; transition: width .3s; }
+  </style>
+  <style id="page-css"></style>
+</head>
+<body>
+  <div class="loading">
+    <h1>arXiv digest · public demo</h1>
+    <p>A daily arXiv digest that learns what you like from 👍/👎. The whole app, including the
+      Thompson-sampling model, runs <b>in your browser</b> with Pyodide; your votes are never sent anywhere.</p>
+    <div class="bar"><span id="bar"></span></div>
+    <div class="step" id="step">Starting…</div>
+    <p class="step">The first visit downloads about 20 MB (Python, numpy and 10 days of real arXiv papers); later visits are cached.</p>
+  </div>
+  <script>window.DEMO_CONFIG = __CONFIG__;</script>
+  <script>
+  (async () => {
+    const cfg = window.DEMO_CONFIG;
+    const step = (text, pct) => { document.getElementById("step").textContent = text;
+                                  if (pct != null) document.getElementById("bar").style.width = pct + "%"; };
+    let demo;
+    try {
+      step("Loading Python (Pyodide)…", 5);
+      await new Promise((ok, fail) => { const s = document.createElement("script"); s.src = cfg.pyodide + "pyodide.js";
+                                        s.onload = ok; s.onerror = () => fail(new Error("could not load Pyodide")); document.head.appendChild(s); });
+      const py = await loadPyodide({ indexURL: cfg.pyodide });
+      step("Loading numpy, Jinja2 and SQLite…", 35);
+      const files = Promise.all(["arxiv_digest.zip", "data/papers.json", "data/demo.npz"].map(
+        f => fetch(f).then(r => { if (!r.ok) throw new Error(f + ": HTTP " + r.status); return r.arrayBuffer(); })));
+      await py.loadPackage(["numpy", "jinja2", "sqlite3"]);
+      step("Loading the papers…", 65);
+      const [code, papers, arrays] = await files;
+      py.unpackArchive(code, "zip", { extractDir: "/app" });
+      py.FS.mkdirTree("/data");
+      py.FS.writeFile("/data/papers.json", new Uint8Array(papers));
+      py.FS.writeFile("/data/demo.npz", new Uint8Array(arrays));
+      step("Building your first digest…", 85);
+      py.runPython("import sys; sys.path.insert(0, '/app')");
+      demo = py.pyimport("arxiv_digest.web.static_demo");
+      demo.start("/data", cfg.report_url, cfg.simulation_url);
+    } catch (e) {
+      step("Could not start the demo: " + e.message, null);
+      document.getElementById("step").classList.add("error");
+      throw e;
+    }
+
+    const show = (html) => {
+      const doc = new DOMParser().parseFromString(html, "text/html");
+      document.title = doc.title;
+      document.getElementById("page-css").textContent = [...doc.querySelectorAll("style")].map(s => s.textContent).join("\n");
+      document.getElementById("loader-css").disabled = true;
+      document.body.replaceWith(document.adoptNode(doc.body));
+    };
+    const render = () => { show(demo.page(location.hash.slice(1) || "/")); window.scrollTo(0, 0); };
+    const go = (hash) => { if (location.hash === hash) render(); else location.hash = hash; };
+
+    window.addEventListener("hashchange", render);
+    document.addEventListener("click", (ev) => {
+      const btn = ev.target.closest("button.vote");
+      if (!btn) return;
+      ev.preventDefault();
+      const [, , no, ...id] = btn.getAttribute("hx-post").split("/");   // "#/vote/<no>/<paper id>"
+      const out = JSON.parse(demo.vote(Number(no), id.join("/"), JSON.parse(btn.getAttribute("hx-vals")).label));
+      const card = btn.closest("article.card");
+      card.outerHTML = out.card;
+      document.getElementById("progress").innerHTML = out.progress;
+      document.getElementById("status").innerHTML = out.status;
+    });
+    document.addEventListener("submit", (ev) => {
+      const action = ev.target.getAttribute("action") || "";
+      if (!action.startsWith("#/")) return;
+      ev.preventDefault();
+      if (action.endsWith("/next")) demo.next_day(Number(ev.target.querySelector("input[name=day]").value));
+      if (action.endsWith("/reset")) demo.reset();
+      go("#/");
+    });
+    render();
+  })();
+  </script>
+</body>
+</html>

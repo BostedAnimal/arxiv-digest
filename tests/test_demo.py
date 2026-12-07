@@ -82,6 +82,45 @@ def test_unknown_session_and_isolation(setup, tmp_path):
     assert "0 votes learned" in client.get(b + "/").text           # visitors never share a model
 
 
+def test_static_site_runs_same_demo_in_browser_entry_points(setup, tmp_path, monkeypatch):
+    """build_site writes a self-contained site; static_demo (what Pyodide calls) drives it like a visitor."""
+    import json
+    import zipfile
+
+    from arxiv_digest import deploy
+    from arxiv_digest.web import static_demo
+
+    s, conn = setup
+    monkeypatch.setattr(deploy, "export_demo", lambda c, st, out, n, today, log: export_demo(
+        c, st, out, n_days=3, today_utc=date(2026, 11, 12), log=lambda *_: None))
+    sim = tmp_path / "simulation.html"
+    sim.write_text("<h1>sim</h1>")
+    site = deploy.build_site(conn, s, tmp_path / "site", 3, date(2026, 11, 12), [sim, tmp_path / "report.html"],
+                             log=lambda *_: None)
+    index = (site / "index.html").read_text(encoding="utf-8")
+    assert '"simulation_url": "simulation.html"' in index and '"report_url": null' in index
+    names = zipfile.ZipFile(site / "arxiv_digest.zip").namelist()
+    assert "arxiv_digest/web/static_demo.py" in names and "arxiv_digest/web/templates/digest.html" in names
+    assert not any("__pycache__" in n for n in names)
+
+    static_demo.start(str(site / "data"), None, "simulation.html")
+    page = static_demo.page("/")
+    assert "Digest #1" in page and "day 1 of 3" in page and "htmx.org" not in page and "your browser" in page
+    assert 'href="#/history"' in page and 'href="simulation.html"' in page and "https://arxiv.org/abs/" in page
+    ids = re.findall(r'hx-post="#/vote/1/([^"]+)"', page)[::2]
+    for pid in ids[:20]:
+        out = json.loads(static_demo.vote(1, pid, "up" if int(pid.split(".")[1]) % 7 == 0 else "down"))
+    assert set(out) == {"card", "progress", "status"} and "20 votes learned" in out["status"]
+    static_demo.next_day(1)
+    static_demo.next_day(1)                               # resubmitted form: still day 2
+    page2 = static_demo.page("/")
+    assert "Digest #2" in page2 and "day 2 of 3" in page2 and "Why:" in page2
+    for route in ("/history", "/stats", "/about", "/digest/1", "/digest/99"):
+        assert "<html" in static_demo.page(route)
+    static_demo.reset()
+    assert "day 1 of 3" in static_demo.page("/") and "0 votes learned" in static_demo.page("/")
+
+
 def test_stage_space(setup, tmp_path):
     _, _, db, _ = _demo(setup, tmp_path)
     build = stage_space(tmp_path / "build", db, [tmp_path / "reports" / "simulation.html"], log=lambda *_: None)
