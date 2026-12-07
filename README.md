@@ -7,7 +7,7 @@ model is still unsure about. Every digest is logged so the improvement in rankin
 measured honestly over two weeks of real use.
 
 - **Live demo:** https://bostedanimal.github.io/arxiv-digest/ (runs entirely in your browser)
-- **Two-week report:** [`report/report.html`](report/report.html) (written at the end of real use)
+- **Two-week report:** https://bostedanimal.github.io/arxiv-digest/report.html. Over 14 days of arXiv announcements (375 votes), 80% of the model's top 10 were papers I liked, against 20% for random papers (4.0×). Source: [`report/report.html`](report/report.html)
 - **Simulated-user check:** [`report/simulation.html`](report/simulation.html)
 - **Plan and decisions:** [`PLAN.md`](PLAN.md) · **AI usage log:** [`docs/AI_LOG.md`](docs/AI_LOG.md)
 
