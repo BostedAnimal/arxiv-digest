@@ -9,7 +9,7 @@ measured honestly over two weeks of real use.
 - **Live demo:** https://bostedanimal.github.io/arxiv-digest/ (runs entirely in your browser)
 - **Two-week report:** https://bostedanimal.github.io/arxiv-digest/report.html. Over 14 days of arXiv announcements (375 votes), 80% of the model's top 10 were papers I liked, against 20% for random papers (4.0×). Source: [`report/report.html`](report/report.html)
 - **Simulated-user check:** [`report/simulation.html`](report/simulation.html)
-- **Plan and decisions:** [`PLAN.md`](PLAN.md) · **AI usage log:** [`docs/AI_LOG.md`](docs/AI_LOG.md)
+- **Plan and decisions:** [`PLAN.md`](PLAN.md) · **AI usage log:** [`docs/AI_LOG.md`](docs/AI_LOG.md) · **Lessons learned:** [`docs/LESSONS.md`](docs/LESSONS.md)
 
 ## How it works
 
@@ -146,7 +146,7 @@ arxiv_digest/
   deploy.py    demo export, static site build + GitHub Pages publish, Hugging Face Space packaging
   cli.py       `digest ...` commands
 tests/         unit, web, evaluation and demo tests
-docs/          AI usage log, lessons learned, oral-defense notes
+docs/          AI usage log (AI_LOG.md) and lessons learned (LESSONS.md)
 ```
 
 ## Data and privacy
